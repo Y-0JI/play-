@@ -10,10 +10,10 @@ impl MpvLib {
     pub fn load() -> Result<Self, CoreError> {
         unsafe {
             let lib = libloading::Library::new("libmpv.so")
-                .map_err(|e| CoreError::Player { message: format!("libmpv.so: {e}") })?;
+                .map_err(|e| CoreError::Player { detail: format!("libmpv.so: {e}") })?;
             let client_api_version = *lib
                 .get(b"mpv_client_api_version\0")
-                .map_err(|e| CoreError::Player { message: format!("simbol mpv: {e}") })?;
+                .map_err(|e| CoreError::Player { detail: format!("simbol mpv: {e}") })?;
             Ok(Self {
                 _lib: lib,
                 client_api_version,
