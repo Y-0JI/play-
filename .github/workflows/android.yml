@@ -52,7 +52,8 @@ jobs:
         run: cargo test --manifest-path core/Cargo.toml
 
       - name: Build native libraries
-        run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o android/app/src/main/jniLibs build --release --manifest-path core/Cargo.toml
+        working-directory: core
+        run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../android/app/src/main/jniLibs build --release
 
       - name: Generate Kotlin bindings
         working-directory: core
