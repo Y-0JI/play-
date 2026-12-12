@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.y0ji.play.core.PlayCore
 import io.github.y0ji.play.core.coreVersion
 import io.github.y0ji.play.ui.theme.PlayTheme
 
@@ -61,6 +62,16 @@ private fun WelcomeScreen() {
             .getOrElse { "tidak tersedia: ${it.message}" }
         Text(
             text = stringResource(R.string.core_version, core),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(8.dp))
+        val mpvApi = runCatching { PlayCore().mpvApiVersion() }.getOrNull()
+        Text(
+            text = if (mpvApi != null) {
+                stringResource(R.string.mpv_api, mpvApi.toString())
+            } else {
+                stringResource(R.string.mpv_unavailable)
+            },
             style = MaterialTheme.typography.bodySmall
         )
     }

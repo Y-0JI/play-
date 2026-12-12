@@ -53,6 +53,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+    implementation("dev.jdtech.mpv:libmpv:0.4.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 

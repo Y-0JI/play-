@@ -3,4 +3,6 @@
     <string name="app_name">Play</string>
     <string name="app_version">Versi %1$s</string>
     <string name="core_version">Core: %1$s</string>
+    <string name="mpv_api">libmpv API: %1$s</string>
+    <string name="mpv_unavailable">libmpv API: tidak tersedia</string>
 </resources>
