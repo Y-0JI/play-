@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.y0ji.play.core.coreVersion
 import io.github.y0ji.play.ui.theme.PlayTheme
 
 class MainActivity : ComponentActivity() {
@@ -54,6 +55,13 @@ private fun WelcomeScreen() {
         Text(
             text = stringResource(R.string.app_version, BuildConfig.VERSION_NAME),
             style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(8.dp))
+        val core = runCatching { coreVersion() }
+            .getOrElse { "tidak tersedia: ${it.message}" }
+        Text(
+            text = stringResource(R.string.core_version, core),
+            style = MaterialTheme.typography.bodySmall
         )
     }
 }

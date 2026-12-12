@@ -1,0 +1,3 @@
+[bindings.kotlin]
+package_name = "io.github.y0ji.play.core"
+cdylib_name = "play_core"

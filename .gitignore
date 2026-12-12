@@ -34,5 +34,12 @@ google-services.json
 # Android Profiling
 *.hprof
 
+# Rust
+core/target/
+
+# Generated native libraries and UniFFI bindings (built in CI)
+android/app/src/main/jniLibs/
+android/app/src/main/java/io/github/y0ji/play/core/
+
 # local analysis artifacts
 extracted/
