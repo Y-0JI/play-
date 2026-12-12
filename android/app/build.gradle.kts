@@ -5,8 +5,9 @@ plugins {
 
 android {
     namespace = "io.github.y0ji.play"
-    compileSdk = 36
-    buildToolsVersion = "36.1.0"
+    compileSdk = 37
+    compileSdkMinor = 2
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "io.github.y0ji.play"
