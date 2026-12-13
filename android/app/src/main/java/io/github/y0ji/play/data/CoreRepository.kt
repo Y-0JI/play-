@@ -1,7 +1,6 @@
 package io.github.y0ji.play.data
 
 import android.content.Context
-import android.os.Environment
 import io.github.y0ji.play.core.MediaItem
 import io.github.y0ji.play.core.PlayCore
 import io.github.y0ji.play.core.ScanSummary
@@ -11,10 +10,6 @@ import java.io.File
 
 class CoreRepository(context: Context) {
     private val core = PlayCore(File(context.filesDir, "play.db").absolutePath)
-
-    val storageRoots: List<String> = listOf(
-        Environment.getExternalStorageDirectory().absolutePath
-    )
 
     suspend fun scan(roots: List<String>): ScanSummary = withContext(Dispatchers.IO) {
         core.scanRoots(roots)

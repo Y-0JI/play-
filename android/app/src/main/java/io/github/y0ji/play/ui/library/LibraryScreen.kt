@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.y0ji.play.R
 import io.github.y0ji.play.core.MediaItem
+import io.github.y0ji.play.permissions.StoragePermission
 import io.github.y0ji.play.util.folderLabel
 
 @Composable
@@ -97,7 +98,10 @@ fun LibraryScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = viewModel::scan, enabled = !scanning) {
+            TextButton(
+                onClick = { viewModel.scan(StoragePermission.storageRoots(context)) },
+                enabled = !scanning
+            ) {
                 Text(stringResource(if (scanning) R.string.scanning else R.string.scan))
             }
         }
@@ -140,7 +144,7 @@ fun LibraryScreen(
                 searching = searching,
                 query = query,
                 scanning = scanning,
-                onScan = viewModel::scan
+                onScan = { viewModel.scan(StoragePermission.storageRoots(context)) }
             )
 
             else -> MediaGrid(shown) {

@@ -7,8 +7,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import io.github.y0ji.play.permissions.StoragePermission
 import io.github.y0ji.play.ui.AppNav
+import io.github.y0ji.play.ui.permission.PermissionGate
 import io.github.y0ji.play.ui.theme.PlayTheme
 
 class MainActivity : ComponentActivity() {
@@ -21,7 +28,15 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AppNav()
+                    val context = LocalContext.current
+                    var granted by remember {
+                        mutableStateOf(StoragePermission.hasAccess(context))
+                    }
+                    if (granted) {
+                        AppNav()
+                    } else {
+                        PermissionGate(onGranted = { granted = true })
+                    }
                 }
             }
         }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.y0ji.play.PlayApp
 import io.github.y0ji.play.core.MediaItem
 import io.github.y0ji.play.core.ScanSummary
+import io.github.y0ji.play.permissions.StoragePermission
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,19 +40,25 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     val error: StateFlow<String?> = _error.asStateFlow()
 
     init {
-        refresh()
+        viewModelScope.launch {
+            reload()
+            val application = getApplication<Application>()
+            if (_items.value.isEmpty() && StoragePermission.hasAccess(application)) {
+                scan(StoragePermission.storageRoots(application))
+            }
+        }
     }
 
     fun refresh() {
         viewModelScope.launch { reload() }
     }
 
-    fun scan() {
+    fun scan(roots: List<String>) {
         if (_scanning.value) return
         viewModelScope.launch {
             _scanning.value = true
             _error.value = null
-            val result = runCatching { repository.scan(repository.storageRoots) }
+            val result = runCatching { repository.scan(roots) }
             result.onSuccess { summary -> _lastScan.value = summary }
             result.onFailure { _error.value = it.message ?: it.javaClass.simpleName }
             if (result.isSuccess) {

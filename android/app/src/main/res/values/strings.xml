@@ -18,4 +18,9 @@
     <string name="back">Kembali</string>
     <string name="player_coming_soon">Pemutar akan tersedia di tahap berikutnya.</string>
     <string name="no_results">Tidak ada hasil untuk “%1$s”.</string>
+    <string name="permission_title">Akses penyimpanan</string>
+    <string name="permission_body">Play memerlukan akses ke semua file untuk memindai video dan audio di perangkat Anda. Aplikasi tidak meminta akses internet dan tidak mengirim data ke mana pun.</string>
+    <string name="permission_denied">Izin belum diberikan. Play tidak dapat memindai media tanpa akses penyimpanan.</string>
+    <string name="permission_grant">Buka Pengaturan</string>
+    <string name="permission_grant_legacy">Izinkan Akses</string>
 </resources>
