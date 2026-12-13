@@ -11,6 +11,7 @@ import androidx.navigation.navArgument
 import io.github.y0ji.play.ui.folder.FolderScreen
 import io.github.y0ji.play.ui.library.LibraryScreen
 import io.github.y0ji.play.ui.library.LibraryViewModel
+import io.github.y0ji.play.ui.player.PlayerScreen
 import io.github.y0ji.play.ui.settings.SettingsScreen
 
 @Composable
@@ -24,6 +25,7 @@ fun AppNav() {
                 onOpenFolder = { folder ->
                     navController.navigate("folder/${Uri.encode(folder)}")
                 },
+                onOpenMedia = { itemId -> navController.navigate("player/$itemId") },
                 onOpenSettings = { navController.navigate("settings") },
                 viewModel = libraryViewModel
             )
@@ -32,7 +34,16 @@ fun AppNav() {
             route = "folder/{path}",
             arguments = listOf(navArgument("path") { type = NavType.StringType })
         ) {
-            FolderScreen(onBack = { navController.popBackStack() })
+            FolderScreen(
+                onBack = { navController.popBackStack() },
+                onOpenMedia = { itemId -> navController.navigate("player/$itemId") }
+            )
+        }
+        composable(
+            route = "player/{itemId}",
+            arguments = listOf(navArgument("itemId") { type = NavType.StringType })
+        ) {
+            PlayerScreen(onBack = { navController.popBackStack() })
         }
         composable("settings") {
             SettingsScreen(

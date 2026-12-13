@@ -1,4 +1,5 @@
 use crate::api::CoreError;
+use crate::player::state::TrackInfo;
 use libloading::Library;
 use std::ffi::{CStr, CString, c_char, c_int, c_ulong, c_void};
 use std::ptr;
@@ -582,13 +583,51 @@ unsafe fn cstr_to_string(value: *const c_char) -> String {
     }
 }
 
+pub fn tracks_from_node(node: &MpvNode) -> Vec<TrackInfo> {
+    let MpvNode::Array(items) = node else {
+        return Vec::new();
+    };
+    items.iter().filter_map(track_from_node).collect()
+}
+
+fn track_from_node(node: &MpvNode) -> Option<TrackInfo> {
+    let MpvNode::Map(fields) = node else {
+        return None;
+    };
+    let field = |name: &str| {
+        fields
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
+    let id = match field("id")? {
+        MpvNode::Int64(id) => *id,
+        _ => return None,
+    };
+    Some(TrackInfo {
+        id,
+        kind: node_string(field("type")),
+        title: node_string(field("title")),
+        lang: node_string(field("lang")),
+        external: matches!(field("external"), Some(MpvNode::Flag(true))),
+        selected: matches!(field("selected"), Some(MpvNode::Flag(true))),
+    })
+}
+
+fn node_string(node: Option<&MpvNode>) -> String {
+    match node {
+        Some(MpvNode::String(value)) => value.clone(),
+        _ => String::new(),
+    }
+}
+
 fn to_cstring(value: &str, label: &str) -> Result<CString, CoreError> {
     CString::new(value).map_err(|_| CoreError::Player {
         detail: format!("{label} mengandung karakter NUL"),
     })
 }
 
-fn mpv_error_message(code: c_int) -> &'static str {
+pub(crate) fn mpv_error_message(code: c_int) -> &'static str {
     match code {
         0 => "success",
         -1 => "event queue full",
@@ -660,6 +699,32 @@ mod tests {
             unsafe { super::map_event(&raw(super::MPV_EVENT_TICK)) },
             Some(super::MpvEvent::Other(super::MPV_EVENT_TICK))
         );
+    }
+
+    #[test]
+    fn parses_track_list_node() {
+        let node = super::MpvNode::Array(vec![
+            super::MpvNode::Map(vec![
+                ("id".into(), super::MpvNode::Int64(1)),
+                ("type".into(), super::MpvNode::String("video".into())),
+                ("title".into(), super::MpvNode::String("1080p".into())),
+                ("external".into(), super::MpvNode::Flag(false)),
+                ("selected".into(), super::MpvNode::Flag(true)),
+            ]),
+            super::MpvNode::Map(vec![
+                ("id".into(), super::MpvNode::Int64(2)),
+                ("type".into(), super::MpvNode::String("sub".into())),
+                ("title".into(), super::MpvNode::String("Indonesia".into())),
+                ("lang".into(), super::MpvNode::String("id".into())),
+                ("external".into(), super::MpvNode::Flag(true)),
+                ("selected".into(), super::MpvNode::Flag(false)),
+            ]),
+        ]);
+        let tracks = super::tracks_from_node(&node);
+        assert_eq!(tracks.len(), 2);
+        assert_eq!(tracks[1].lang, "id");
+        assert!(tracks[1].external);
+        assert!(!tracks[1].selected);
     }
 
     #[test]

@@ -16,7 +16,11 @@
     <string name="scan_failed">Pemindaian gagal: %1$s</string>
     <string name="folder_empty">Tidak ada media di folder ini.</string>
     <string name="back">Kembali</string>
-    <string name="player_coming_soon">Pemutar akan tersedia di tahap berikutnya.</string>
+    <string name="player_loading">Memuat video…</string>
+    <string name="player_error">Gagal memutar: %1$s</string>
+    <string name="player_play">Putar</string>
+    <string name="player_pause">Jeda</string>
+    <string name="player_missing">Media tidak ditemukan. Pindai ulang penyimpanan.</string>
     <string name="no_results">Tidak ada hasil untuk “%1$s”.</string>
     <string name="permission_title">Akses penyimpanan</string>
     <string name="permission_body">Play memerlukan akses ke semua file untuk memindai video dan audio di perangkat Anda. Aplikasi tidak meminta akses internet dan tidak mengirim data ke mana pun.</string>

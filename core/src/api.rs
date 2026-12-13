@@ -1,12 +1,41 @@
 use crate::db::Db;
 use crate::domain::{MediaItem, ScanSummary};
-use crate::player::mpv_ffi::MpvLib;
+use crate::player::mpv_ffi::{MpvEvent, MpvHandle, MpvLib, mpv_error_message, tracks_from_node};
 use crate::player::state::{Event, PlaybackState, PlayerListener, PlayerStateMachine, TrackInfo};
 use crate::scanner;
 use crate::settings::{self, Settings};
 use crate::subtitle::SubtitleFile;
 use parking_lot::Mutex;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{JoinHandle, ThreadId};
+use std::time::{Duration as StdDuration, Instant};
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const MPV_OPTIONS: &[(&str, &str)] = &[
+    ("vo", "gpu"),
+    ("gpu-context", "android"),
+    ("hwdec", "auto-safe"),
+    ("tone-mapping", "auto"),
+    ("hdr-compute-peak", "yes"),
+    ("audio-channels", "stereo"),
+    ("audio-normalize-downmix", "yes"),
+    ("idle", "yes"),
+    ("keep-open", "yes"),
+    ("config", "no"),
+    ("osc", "no"),
+];
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const OBSERVED_PROPERTIES: &[(&str, u64)] = &[
+    ("time-pos", 1),
+    ("duration", 2),
+    ("pause", 3),
+    ("eof-reached", 4),
+    ("paused-for-cache", 5),
+    ("speed", 6),
+    ("track-list", 7),
+];
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
@@ -14,6 +43,13 @@ pub enum CoreError {
     Player { detail: String },
     #[error("database: {detail}")]
     Database { detail: String },
+}
+
+static CURRENT_PLAYER: Mutex<Option<Arc<Player>>> = Mutex::new(None);
+
+#[cfg(target_os = "android")]
+pub(crate) fn current_player() -> Option<Arc<Player>> {
+    CURRENT_PLAYER.lock().clone()
 }
 
 #[derive(uniffi::Object)]
@@ -24,14 +60,29 @@ pub struct Player {
 struct PlayerInner {
     machine: PlayerStateMachine,
     listener: Option<Arc<dyn PlayerListener>>,
+    mpv: Option<Arc<MpvHandle>>,
+    event_thread: Option<JoinHandle<()>>,
+    event_thread_id: Option<ThreadId>,
+    running: Arc<AtomicBool>,
+    pending_load: Option<String>,
+    pending_resume_ms: i64,
+    last_position_emit: Option<Instant>,
 }
 
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 impl Player {
     pub(crate) fn new(item_id: String) -> Self {
         Self {
             inner: Mutex::new(PlayerInner {
                 machine: PlayerStateMachine::new(item_id),
                 listener: None,
+                mpv: None,
+                event_thread: None,
+                event_thread_id: None,
+                running: Arc::new(AtomicBool::new(false)),
+                pending_load: None,
+                pending_resume_ms: 0,
+                last_position_emit: None,
             }),
         }
     }
@@ -47,6 +98,235 @@ impl Player {
         }
         state
     }
+
+    fn publish_state(&self) {
+        let (state, listener) = {
+            let inner = self.inner.lock();
+            (inner.machine.state().clone(), inner.listener.clone())
+        };
+        if let Some(listener) = listener {
+            listener.on_state(state);
+        }
+    }
+
+    pub(crate) fn attach_surface(self: &Arc<Self>, window_id: i64) -> Result<(), CoreError> {
+        self.detach_mpv();
+
+        let mpv = Arc::new(MpvHandle::create()?);
+        for (name, value) in MPV_OPTIONS {
+            mpv.set_option_string(name, value)?;
+        }
+        mpv.set_option_int64("wid", window_id)?;
+        mpv.initialize()?;
+        for (name, id) in OBSERVED_PROPERTIES {
+            mpv.observe(name, *id)?;
+        }
+        mpv.request_log_messages("error")?;
+
+        let running = Arc::new(AtomicBool::new(true));
+        let thread_running = running.clone();
+        let thread_mpv = mpv.clone();
+        let weak = Arc::downgrade(self);
+        let (id_tx, id_rx) = std::sync::mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name("mpv-events".into())
+            .spawn(move || {
+                let _ = id_tx.send(std::thread::current().id());
+                while thread_running.load(Ordering::SeqCst) {
+                    let Some(player) = weak.upgrade() else { break };
+                    if let Some(event) = thread_mpv.wait_event(0.2) {
+                        player.handle_mpv_event(&thread_mpv, event);
+                    }
+                }
+            })
+            .map_err(|error| CoreError::Player {
+                detail: format!("thread event mpv: {error}"),
+            })?;
+        let thread_id = id_rx.recv().ok();
+
+        let pending_load = {
+            let mut inner = self.inner.lock();
+            inner.mpv = Some(mpv);
+            inner.event_thread = Some(thread);
+            inner.event_thread_id = thread_id;
+            inner.running = running;
+            inner.last_position_emit = None;
+            inner.pending_load.take()
+        };
+        if let Some(path) = pending_load {
+            self.start_load(&path)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn detach_surface(&self) {
+        self.detach_mpv();
+    }
+
+    fn detach_mpv(&self) {
+        let (thread, mpv, thread_id) = {
+            let mut inner = self.inner.lock();
+            inner.running.store(false, Ordering::SeqCst);
+            inner.pending_load = None;
+            (
+                inner.event_thread.take(),
+                inner.mpv.take(),
+                inner.event_thread_id.take(),
+            )
+        };
+        if let Some(thread) = thread {
+            if thread_id != Some(std::thread::current().id()) {
+                let _ = thread.join();
+            }
+        }
+        drop(mpv);
+    }
+
+    fn handle_mpv_event(&self, mpv: &MpvHandle, event: MpvEvent) {
+        match event {
+            MpvEvent::PropertyChange { name } => self.handle_property(mpv, &name),
+            MpvEvent::FileLoaded => {
+                self.apply_event(Event::FileLoaded);
+                self.refresh_tracks(mpv);
+                self.apply_pending_resume(mpv);
+            }
+            MpvEvent::EndFile { reason, error } => {
+                if error < 0 {
+                    self.apply_event(Event::Error(mpv_error_message(error).to_string()));
+                } else if reason == 0 {
+                    self.apply_event(Event::Eof);
+                }
+            }
+            MpvEvent::LogMessage {
+                prefix,
+                level,
+                text,
+            } => {
+                if level == "error" || level == "fatal" {
+                    eprintln!("mpv {level}: {prefix}{text}");
+                }
+            }
+            MpvEvent::Shutdown => {
+                self.inner.lock().running.store(false, Ordering::SeqCst);
+            }
+            MpvEvent::Other(_) => {}
+        }
+    }
+
+    fn handle_property(&self, mpv: &MpvHandle, name: &str) {
+        match name {
+            "time-pos" => {
+                if let Ok(position) = mpv.get_property_f64("time-pos") {
+                    if self.should_emit_position() {
+                        self.apply_event(Event::Position(position));
+                    }
+                }
+            }
+            "duration" => {
+                if let Ok(duration) = mpv.get_property_f64("duration") {
+                    self.apply_event(Event::Duration(duration));
+                }
+            }
+            "pause" => {
+                if let Ok(paused) = mpv.get_property_flag("pause") {
+                    self.apply_event(Event::Pause(paused));
+                }
+            }
+            "eof-reached" => {
+                if let Ok(eof) = mpv.get_property_flag("eof-reached") {
+                    if eof {
+                        self.apply_event(Event::Eof);
+                    }
+                }
+            }
+            "paused-for-cache" => {
+                if let Ok(buffering) = mpv.get_property_flag("paused-for-cache") {
+                    self.apply_event(Event::Buffering(buffering));
+                }
+            }
+            "speed" => {
+                if let Ok(speed) = mpv.get_property_f64("speed") {
+                    self.apply_event(Event::Speed(speed));
+                }
+            }
+            "track-list" => self.refresh_tracks(mpv),
+            _ => {}
+        }
+    }
+
+    fn should_emit_position(&self) -> bool {
+        let mut inner = self.inner.lock();
+        let now = Instant::now();
+        if let Some(last) = inner.last_position_emit {
+            if now.duration_since(last) < StdDuration::from_millis(200) {
+                return false;
+            }
+        }
+        inner.last_position_emit = Some(now);
+        true
+    }
+
+    fn refresh_tracks(&self, mpv: &MpvHandle) {
+        if let Ok(node) = mpv.get_property_node("track-list") {
+            self.apply_event(Event::Tracks(tracks_from_node(&node)));
+        }
+    }
+
+    fn apply_pending_resume(&self, mpv: &MpvHandle) {
+        let resume_ms = {
+            let mut inner = self.inner.lock();
+            std::mem::take(&mut inner.pending_resume_ms)
+        };
+        if resume_ms > 5_000 {
+            let seconds = resume_ms as f64 / 1000.0;
+            if let Err(error) = mpv.command(&["seek", &format!("{seconds:.3}"), "absolute"]) {
+                self.apply_event(Event::Error(error.to_string()));
+            }
+        }
+    }
+
+    fn start_load(&self, path: &str) -> Result<(), CoreError> {
+        self.command(&["loadfile", path, "replace"])
+    }
+
+    // The stored handle is removed under this lock and destroyed only after
+    // the event thread has been joined, so no UI command can race with
+    // `mpv_terminate_destroy` (the one libmpv function that is not
+    // thread-safe).
+    fn with_mpv<T>(
+        &self,
+        action: impl FnOnce(&MpvHandle) -> Result<T, CoreError>,
+    ) -> Result<T, CoreError> {
+        let inner = self.inner.lock();
+        let mpv = inner.mpv.as_ref().ok_or_else(|| CoreError::Player {
+            detail: "pemutar belum siap".into(),
+        })?;
+        action(mpv)
+    }
+
+    fn command(&self, args: &[&str]) -> Result<(), CoreError> {
+        self.with_mpv(|mpv| mpv.command(args))
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        let (thread, mpv, thread_id) = {
+            let inner = self.inner.get_mut();
+            inner.running.store(false, Ordering::SeqCst);
+            (
+                inner.event_thread.take(),
+                inner.mpv.take(),
+                inner.event_thread_id.take(),
+            )
+        };
+        if let Some(thread) = thread {
+            if thread_id != Some(std::thread::current().id()) {
+                let _ = thread.join();
+            }
+        }
+        drop(mpv);
+    }
 }
 
 #[uniffi::export]
@@ -61,6 +341,51 @@ impl Player {
 
     pub fn tracks(&self) -> Vec<TrackInfo> {
         self.inner.lock().machine.tracks()
+    }
+
+    pub fn load(&self, path: String, resume_ms: i64) -> Result<(), CoreError> {
+        {
+            let mut inner = self.inner.lock();
+            let item_id = inner.machine.state().item_id.clone();
+            inner.machine = PlayerStateMachine::new(item_id);
+            inner.pending_resume_ms = resume_ms.max(0);
+            inner.last_position_emit = None;
+            if inner.mpv.is_none() {
+                inner.pending_load = Some(path);
+                drop(inner);
+                self.publish_state();
+                return Ok(());
+            }
+        }
+        self.publish_state();
+        let result = self.start_load(&path);
+        if let Err(error) = &result {
+            self.apply_event(Event::Error(error.to_string()));
+        }
+        result
+    }
+
+    pub fn play_pause(&self) -> Result<(), CoreError> {
+        self.command(&["cycle", "pause"])
+    }
+
+    pub fn seek(&self, position_ms: i64) -> Result<(), CoreError> {
+        self.inner.lock().last_position_emit = None;
+        let seconds = position_ms.max(0) as f64 / 1000.0;
+        self.command(&["seek", &format!("{seconds:.3}"), "absolute"])
+    }
+
+    pub fn set_speed(&self, speed: f64) -> Result<(), CoreError> {
+        if !speed.is_finite() {
+            return Err(CoreError::Player {
+                detail: "kecepatan tidak valid".into(),
+            });
+        }
+        self.with_mpv(|mpv| mpv.set_property_f64("speed", speed.clamp(0.25, 4.0)))
+    }
+
+    pub fn stop(&self) {
+        self.detach_mpv();
     }
 }
 
@@ -118,7 +443,18 @@ impl PlayCore {
     }
 
     pub fn player(&self, item_id: String) -> Arc<Player> {
-        Arc::new(Player::new(item_id))
+        let player = Arc::new(Player::new(item_id));
+        *CURRENT_PLAYER.lock() = Some(player.clone());
+        player
+    }
+}
+
+#[cfg(target_os = "android")]
+impl From<jni::errors::Error> for CoreError {
+    fn from(error: jni::errors::Error) -> Self {
+        CoreError::Player {
+            detail: format!("jni: {error}"),
+        }
     }
 }
 
@@ -167,6 +503,52 @@ mod tests {
         assert_eq!(states[0].duration_ms, 12_500);
         drop(states);
         assert_eq!(player.state().duration_ms, 12_500);
+    }
+
+    #[test]
+    fn load_without_mpv_is_deferred() {
+        let player = super::Player::new("id1".into());
+        player.load("/tmp/film.mp4".into(), 0).expect("load");
+        assert_eq!(player.state().item_id, "id1");
+    }
+
+    #[test]
+    fn commands_without_mpv_report_not_ready() {
+        let player = super::Player::new("id1".into());
+        let error = player.play_pause().expect_err("belum ada mpv");
+        assert!(error.to_string().contains("pemutar belum siap"));
+        let error = player.set_speed(1.5).expect_err("belum ada mpv");
+        assert!(error.to_string().contains("pemutar belum siap"));
+    }
+
+    #[test]
+    fn load_resets_published_state() {
+        use crate::player::state::{Event, PlaybackState, PlayerListener};
+        use parking_lot::Mutex as ParkingMutex;
+        use std::sync::Arc;
+
+        struct Recorder {
+            states: ParkingMutex<Vec<PlaybackState>>,
+        }
+
+        impl PlayerListener for Recorder {
+            fn on_state(&self, state: PlaybackState) {
+                self.states.lock().push(state);
+            }
+        }
+
+        let player = super::Player::new("id1".into());
+        let recorder = Arc::new(Recorder {
+            states: ParkingMutex::new(Vec::new()),
+        });
+        player.set_listener(Some(recorder.clone()));
+        player.apply_event(Event::Duration(90.0));
+        player.load("/tmp/film.mp4".into(), 30_000).expect("load");
+
+        let states = recorder.states.lock();
+        let last = states.last().expect("state terakhir");
+        assert_eq!(last.duration_ms, 0);
+        assert!(!last.file_loaded);
     }
 
     #[test]

@@ -44,6 +44,7 @@ import io.github.y0ji.play.util.folderSearchResults
 @Composable
 fun LibraryScreen(
     onOpenFolder: (String) -> Unit,
+    onOpenMedia: (String) -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: LibraryViewModel = viewModel()
 ) {
@@ -162,13 +163,7 @@ fun LibraryScreen(
                         onScan = viewModel::scan
                     )
                 } else {
-                    MediaGrid(shown) {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.player_coming_soon),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    MediaGrid(shown) { item -> onOpenMedia(item.id) }
                 }
             }
         }
