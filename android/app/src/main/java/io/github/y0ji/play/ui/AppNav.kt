@@ -20,6 +20,8 @@ import io.github.y0ji.play.ui.settings.SettingsScreen
 
 @Composable
 private fun ScreenSurface(content: @Composable () -> Unit) {
+    // Player route intentionally skips this: an opaque Compose surface would
+    // cover the SurfaceView layer that libmpv renders into.
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background

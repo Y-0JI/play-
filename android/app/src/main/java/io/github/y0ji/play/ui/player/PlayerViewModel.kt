@@ -123,7 +123,7 @@ class PlayerViewModel(
     }
 
     fun debugLogs(): List<String> =
-        runCatching { player?.debugLogs() }.getOrDefault(emptyList())
+        runCatching { player?.debugLogs() }.getOrNull() ?: emptyList()
 
     override fun onCleared() {
         surfaceGeneration++
