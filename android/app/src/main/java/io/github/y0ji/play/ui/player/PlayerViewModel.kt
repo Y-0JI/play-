@@ -38,10 +38,21 @@ class PlayerViewModel(
 
     private val itemReady = CompletableDeferred<MediaItem?>()
 
+    private var reportedLoaded = false
+    private var reportedError: String? = null
+
     private val listener = object : PlayerListener {
         override fun onState(state: PlaybackState) {
             _state.value = state
             _error.value = state.error
+            if (state.fileLoaded && !reportedLoaded) {
+                reportedLoaded = true
+                breadcrumb("file loaded, duration=${state.durationMs}")
+            }
+            if (state.error != null && state.error != reportedError) {
+                reportedError = state.error
+                breadcrumb("player error: ${state.error}")
+            }
         }
     }
 
@@ -64,6 +75,7 @@ class PlayerViewModel(
 
     fun onSurfaceAvailable(surface: Surface, width: Int, height: Int) {
         val generation = ++surfaceGeneration
+        breadcrumb("surface available ${width}x$height")
         viewModelScope.launch {
             val item = itemReady.await() ?: return@launch
             if (generation != surfaceGeneration) return@launch
@@ -76,11 +88,14 @@ class PlayerViewModel(
 
             runCatching { NativeSurfaceBridge.attach(surface, width, height) }
                 .onFailure {
+                    breadcrumb("attach failed: ${it.message}")
                     report(it)
                     return@launch
                 }
             attachedGeneration = generation
+            breadcrumb("surface attached")
 
+            breadcrumb("loading ${item.path}")
             val resumeMs = _state.value?.positionMs ?: 0L
             withContext(Dispatchers.IO) {
                 if (generation != surfaceGeneration) return@withContext
@@ -154,7 +169,12 @@ class PlayerViewModel(
     }
 
     private fun report(error: Throwable) {
+        breadcrumb("report: ${error.javaClass.simpleName}: ${error.message}")
         _error.value = error.message ?: error.javaClass.simpleName
+    }
+
+    private fun breadcrumb(message: String) {
+        (getApplication<Application>() as? PlayApp)?.breadcrumb(message)
     }
 
     private companion object {

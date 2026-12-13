@@ -68,7 +68,7 @@ fun PlayerScreen(
 
     val activity = remember(context) { context.findActivity() }
     val audioManager = remember(context) {
-        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        runCatching { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }.getOrNull()
     }
 
     var controlsVisible by remember { mutableStateOf(true) }
@@ -87,6 +87,7 @@ fun PlayerScreen(
     }
     var volume by remember { mutableFloatStateOf(readVolume(audioManager)) }
 
+
     fun applyBrightness(level: Float) {
         val clamped = level.coerceIn(0.02f, 1f)
         brightness = clamped
@@ -99,10 +100,13 @@ fun PlayerScreen(
     fun applyVolume(level: Float) {
         val clamped = level.coerceIn(0f, 1f)
         volume = clamped
-        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        if (max <= 0) return
-        val index = (clamped * max).roundToInt().coerceIn(0, max)
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
+        val manager = audioManager ?: return
+        runCatching {
+            val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (max <= 0) return@runCatching
+            val index = (clamped * max).roundToInt().coerceIn(0, max)
+            manager.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
+        }
     }
 
     fun seekBy(deltaMs: Long) {
@@ -226,9 +230,10 @@ fun PlayerScreen(
         }
 
         val duration = state?.durationMs ?: 0L
+        val seekTarget = pendingSeek
         val position = when {
             dragging -> dragPosition
-            pendingSeek != null -> pendingSeek as Long
+            seekTarget != null -> seekTarget
             else -> state?.positionMs ?: 0L
         }
 
@@ -357,10 +362,14 @@ fun PlayerScreen(
     }
 }
 
-private fun readVolume(audioManager: AudioManager): Float {
-    val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-    if (max <= 0) return 0f
-    return audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+private fun readVolume(audioManager: AudioManager?): Float {
+    val manager = audioManager ?: return 0.5f
+    return runCatching {
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (max <= 0) 0.5f else {
+            manager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+        }
+    }.getOrDefault(0.5f)
 }
 
 private fun Context.findActivity(): Activity? {
