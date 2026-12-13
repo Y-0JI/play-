@@ -6,8 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.support.v4.media.app.NotificationCompat.MediaStyle
 import android.support.v4.media.session.MediaSessionCompat
+import androidx.media.app.NotificationCompat.MediaStyle
 import androidx.core.app.NotificationCompat
 import io.github.y0ji.play.MainActivity
 import io.github.y0ji.play.R
