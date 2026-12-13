@@ -37,4 +37,21 @@ mod tests {
         let result = super::MpvLib::load();
         assert!(result.is_err(), "host test tidak punya libmpv.so");
     }
+
+    #[test]
+    fn maps_mpv_error_codes_to_messages() {
+        assert_eq!(super::mpv_error_message(0), "success");
+        assert_eq!(super::mpv_error_message(-12), "error running command");
+        assert_eq!(super::mpv_error_message(-13), "loading failed");
+    }
+
+    #[test]
+    fn matches_mpv_format_abi() {
+        assert_eq!(super::MPV_FORMAT_FLAG, 3);
+        assert_eq!(super::MPV_FORMAT_INT64, 4);
+        assert_eq!(super::MPV_FORMAT_DOUBLE, 5);
+        assert_eq!(super::MPV_FORMAT_NODE, 6);
+        assert_eq!(super::MPV_FORMAT_NODE_ARRAY, 7);
+        assert_eq!(super::MPV_FORMAT_NODE_MAP, 8);
+    }
 }
