@@ -27,15 +27,27 @@ Baca dokumen ini sampai habis sebelum menyentuh kode. Urutan bacaan yang disaran
 
 | Item | Status |
 |---|---|
-| HEAD yang diuji | `f3f354a` |
-| CI terakhir | run `49087830472` — **success** |
-| APK terakhir | `play-debug-m2b.apk` (123 MB) |
-| SHA-256 | `a404f2169246e2ea47909928936743457017340516ec7e6642b2755babab24e7` |
-| Task selesai | Task 1–12 |
-| Task berikutnya | Task 13 (belum boleh dimulai sampai pengguna memberi izin) |
+| HEAD | `36f9f5c` |
+| CI terakhir | run `49121570219` — **success** |
+| APK terakhir | `play-debug-m4b.apk` (128 MB, sudah dipasang di tablet) |
+| SHA-256 | `35c9566f07198558fa4e94dbe00ca2ffe6dcf722ed1845cbb4f4bb16764763d4` |
+| Task selesai | Task 1–14 |
+| Task berikutnya | Task 15 (belum boleh dimulai sampai pengguna memberi izin) |
 | Gate M0 | PASS |
 | Gate M1 | PASS |
-| Gate M2 | **Smoke playback PASS**, gate formal belum ditutup (lihat §4) |
+| Gate M2 | **Smoke playback PASS**, gate formal menunggu uji `play-debug-m4b.apk` (lihat §4) |
+
+Hasil uji `play-debug-m4.apk` (Task 14): track audio/subtitle, resume dan gesture normal,
+tetapi **subtitle tidak muncul**. Dua penyebab ditemukan dan diperbaiki di `36f9f5c`
+(build `m4b`, lihat §5.2):
+
+1. libmpv Android tidak punya fontconfig sehingga libass tidak punya font → teks tidak
+tergambar. Kini app menyalin `Roboto-Regular.ttf` dari `/system/fonts` ke
+`filesDir/subfonts` dan core meneruskan `sub-fonts-dir`/`sub-font`/`sub-ass-override=force`.
+2. `find_subtitles` hanya menerima file yang namanya sama dengan video, sehingga berkas
+subtitle pengguna (mis. `Avatar E01-INDOCP.srt`, `download/subtitle/*.srt`) tidak pernah
+tampil. Kini semua subtitle di folder video + folder `subtitle`/`subs` didaftar, nama yang
+cocok lebih dulu (maks 200).
 
 Hasil uji perangkat `m2b` (Samsung Galaxy Tab A11+, dilaporkan pengguna):
 
@@ -70,7 +82,14 @@ Perbaikan penting setelah Task 12 (semua sudah masuk `main`):
 
 ## 4. Yang belum selesai
 
-### 4.1 Task 13 — Kontrol pemutar + gesture (belum dimulai)
+### 4.0 Task 13 dan Task 14 — selesai (menunggu uji M2 akhir)
+
+Task 13 (kontrol + gesture) lulus uji pengguna; Task 14 (track/subtitle/resume) sudah
+selesai, `cargo test` 32 lulus, dan APK `play-debug-m4b.apk` sudah terpasang di tablet.
+Gate M2 formal baru ditutup setelah pengguna melaporkan hasil uji (subtitle SRT/ASS,
+pilih track audio/subtitle, resume, HDR10, AC3/DTS, regresi gesture/speed).
+
+### 4.1 Task 13 — Kontrol pemutar + gesture (SELESAI)
 
 Sesuai plan (`docs/superpowers/plans/2026-12-12-play-v1.md`, §Task 13):
 
@@ -82,7 +101,7 @@ Sesuai plan (`docs/superpowers/plans/2026-12-12-play-v1.md`, §Task 13):
 - Brightness via `window.attributes.screenBrightness`; volume via `AudioManager`.
 - Kontrol overlay: play/pause, seek, speed, lock, rotate (PiP ditambahkan di Task 15).
 
-### 4.2 Task 14 — Track selection, subtitle, resume (belum dimulai)
+### 4.2 Task 14 — Track selection, subtitle, resume (SELESAI, referensi)
 
 - Parser `track-list` mpv → `TrackInfo` (sudah ada sebagian di `core/src/player/mpv_ffi.rs`).
 - `Player.set_audio_track(id)`, `set_subtitle_track(id)`, `add_subtitle(path)`.
@@ -105,7 +124,7 @@ Sesuai plan (`docs/superpowers/plans/2026-12-12-play-v1.md`, §Task 13):
 
 - **HDR10 / 10-bit tone-map**: belum bisa diuji (pengguna belum punya file saat itu). Opsi mpv sudah dipasang: `tone-mapping=auto`, `hdr-compute-peak=yes`; di perangkat uji mpv melaporkan `Disabling HDR peak computation (... compute shaders=0)` — tone mapping tetap jalan, tapi kualitas `hdr-compute-peak` tidak aktif di GPU tersebut. Uji ulang dengan file HDR10.
 - **AC3/DTS downmix**: belum diuji dengan file AC3/DTS. Namun file m4a berisi **EAC3 6ch** berhasil diputar keluar sebagai stereo (`AO: [audiotrack] 48000Hz stereo 2ch float`) — indikasi downmix bekerja untuk EAC3.
-- **Subtitle/gesture/speed/resume**: belum ada fiturnya (Task 13/14).
+- **Subtitle/gesture/speed/resume**: sudah dibuat di Task 13/14; subtitle teks diperbaiki di `36f9f5c` dan menunggu uji perangkat.
 
 ## 5. Bug / isu terbuka
 
@@ -137,7 +156,7 @@ Jangan jadikan ini alasan untuk mengubah arsitektur. Selesaikan sebagai bug keci
 
 - `stream 0, timescale not set` pada m4a — kosmetik dari demuxer.
 - `Disabling HDR peak computation (...)` — GPU tidak punya compute shader; tone mapping tetap berjalan.
-- `osd/libass: can't find selected font provider` — libass tidak menemukan font provider/fontconfig. **Perhatikan saat Task 14**: uji subtitle ASS (termasuk font attachment) dan pertimbangkan `sub-fonts-dir`/font provider bila styling rusak.
+- `osd/libass: can't find selected font provider` — libass tidak menemukan font provider (libmpv Android dibangun **tanpa fontconfig**). Sudah ditangani di `36f9f5c`: app menyalin satu font sistem ke `filesDir/subfonts` dan core meneruskan `sub-fonts-dir`, `sub-font=Roboto`, `sub-ass-override=force`. Jika kelak butuh aksara non-Latin (Korea/CJK/Arab), tambahkan font pendukung ke folder itu; **jangan** memakai `sub-fonts-dir=/system/fonts` karena libass memuat seluruh font ke memori.
 - `Audio device underrun detected` — underrun sesaat saat start; tidak berulang.
 
 ## 6. Aturan proyek yang tidak boleh dilanggar (hard constraints)
@@ -152,8 +171,9 @@ Jangan jadikan ini alasan untuk mengubah arsitektur. Selesaikan sebagai bug keci
 8. HDR/10-bit tone-map ke SDR; audio multichannel downmix stereo; **tanpa** HDMI passthrough.
 9. APK **hanya** dibangun di GitHub Actions. Host pengembangan tidak punya JDK/SDK/NDK/Gradle.
 10. Pengguna menguji APK di perangkat nyata di setiap milestone. **Jangan lanjut ke task berikutnya tanpa konfirmasi pengguna.**
-11. Debug keystore CI berubah tiap build → minta pengguna uninstall APK lama sebelum install baru, lalu beri ulang All Files Access.
+11. Debug keystore CI berubah tiap build → **selalu uninstall APK lama** sebelum install baru, lalu beri ulang All Files Access (`appops set --uid io.github.y0ji.play MANAGE_EXTERNAL_STORAGE allow`) + `pm grant ... READ_MEDIA_VIDEO`.
 12. Jangan commit APK, `MX Player.apk`, file ledger `.superpowers/`, atau binding UniFFI hasil generate.
+13. **Setiap kali satu task selesai dibuild: agen memasang APK sendiri lewat adb (uninstall → install → izin), lalu BERHENTI.** Agen **tidak** membuka app, tidak memutar media, tidak menguji UI. Pengguna yang menguji manual dan melapor. Jangan buka kunci layar atau menyentuh UI perangkat.
 
 ## 7. Aturan cara kerja agen
 
@@ -205,7 +225,7 @@ Aturan bukti: **jangan pernah** mengklaim "selesai/berfungsi" tanpa output test/
 3. `cargo fmt` + `cargo test`.
 4. Commit atomik (`feat:`, `fix:`, `docs:`), push.
 5. Tunggu CI hijau.
-6. Unduh artifact, catat SHA-256, kirim ke pengguna + checklist uji perangkat.
+6. Unduh artifact, pasang APK di perangkat lewat adb (`adb uninstall` → `adb install` → `appops`/`pm grant`), catat SHA-256, kirim ringkasan ke pengguna + checklist uji perangkat. **Jangan** menjalankan atau menguji app sendiri.
 7. Tunggu hasil pengguna sebelum task berikutnya.
 8. `task-done` setelah CI hijau (dan gate perangkat bila task itu punya gate).
 
