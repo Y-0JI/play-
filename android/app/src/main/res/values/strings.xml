@@ -30,6 +30,13 @@
     <string name="player_lock">Kunci kontrol</string>
     <string name="player_unlock">Buka kunci</string>
     <string name="player_rotate">Putar layar</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_audio_title">Pilih track audio</string>
+    <string name="player_subtitle">Subtitle</string>
+    <string name="player_subtitle_title">Pilih subtitle</string>
+    <string name="player_subtitle_off">Nonaktif</string>
+    <string name="player_subtitle_external">%1$s (berkas)</string>
+    <string name="player_track_empty">Tidak ada pilihan lain.</string>
     <string name="player_speed">Kecepatan</string>
     <string name="player_speed_option">%1$s×</string>
     <string name="player_percent">%1$d%%</string>

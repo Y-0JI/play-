@@ -49,6 +49,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.y0ji.play.R
+import io.github.y0ji.play.core.TrackInfo
 import io.github.y0ji.play.util.formatDuration
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -62,6 +63,8 @@ fun PlayerScreen(
     val item by viewModel.item.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
+    val subtitles by viewModel.subtitles.collectAsStateWithLifecycle()
     val view = LocalView.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -78,6 +81,8 @@ fun PlayerScreen(
     var pendingSeek by remember { mutableStateOf<Long?>(null) }
     var showLogs by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
+    var showAudio by remember { mutableStateOf(false) }
+    var showSubtitles by remember { mutableStateOf(false) }
     var logs by remember { mutableStateOf<List<String>>(emptyList()) }
 
     var brightness by remember {
@@ -256,6 +261,15 @@ fun PlayerScreen(
                     viewModel.seekTo(dragPosition)
                 },
                 onOpenSpeed = { showSpeed = true },
+                onOpenTracks = {
+                    viewModel.refreshTracks()
+                    showAudio = true
+                },
+                onOpenSubtitles = {
+                    viewModel.refreshTracks()
+                    viewModel.loadSubtitles()
+                    showSubtitles = true
+                },
                 onToggleLock = {
                     locked = true
                     controlsVisible = false
@@ -323,6 +337,124 @@ fun PlayerScreen(
         )
     }
 
+    if (showAudio) {
+        val audioTracks = tracks.filter { it.kind == "audio" }
+        AlertDialog(
+            onDismissRequest = { showAudio = false },
+            title = { Text(stringResource(R.string.player_audio_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (audioTracks.isEmpty()) {
+                        Text(stringResource(R.string.player_track_empty))
+                    } else {
+                        audioTracks.forEach { track ->
+                            TextButton(
+                                onClick = {
+                                    viewModel.selectAudioTrack(track.id)
+                                    showAudio = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = trackLabel(track),
+                                    color = if (track.selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAudio = false }) {
+                    Text(stringResource(R.string.player_close))
+                }
+            }
+        )
+    }
+
+    if (showSubtitles) {
+        val subtitleTracks = tracks.filter { it.kind == "sub" }
+        AlertDialog(
+            onDismissRequest = { showSubtitles = false },
+            title = { Text(stringResource(R.string.player_subtitle_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    TextButton(
+                        onClick = {
+                            viewModel.selectSubtitleTrack(-1)
+                            showSubtitles = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.player_subtitle_off),
+                            color = if (subtitleTracks.none { it.selected }) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                    subtitleTracks.forEach { track ->
+                        TextButton(
+                            onClick = {
+                                viewModel.selectSubtitleTrack(track.id)
+                                showSubtitles = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = trackLabel(track),
+                                color = if (track.selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                    subtitles.forEach { file ->
+                        TextButton(
+                            onClick = {
+                                viewModel.addSubtitle(file.path)
+                                showSubtitles = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.player_subtitle_external,
+                                    if (file.lang.isBlank()) file.title else "${file.title} (${file.lang})"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    if (subtitleTracks.isEmpty() && subtitles.isEmpty()) {
+                        Text(stringResource(R.string.player_track_empty))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSubtitles = false }) {
+                    Text(stringResource(R.string.player_close))
+                }
+            }
+        )
+    }
+
     if (showLogs) {
         AlertDialog(
             onDismissRequest = { showLogs = false },
@@ -359,6 +491,15 @@ fun PlayerScreen(
                 }
             }
         )
+    }
+}
+
+private fun trackLabel(track: TrackInfo): String {
+    val name = track.title.ifBlank { track.lang }
+    return when {
+        name.isBlank() -> "#${track.id}"
+        track.lang.isNotBlank() && name != track.lang -> "$name (${track.lang})"
+        else -> name
     }
 }
 

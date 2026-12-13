@@ -44,6 +44,8 @@ fun PlayerControls(
     onSliderChange: (Long) -> Unit,
     onSliderFinished: () -> Unit,
     onOpenSpeed: () -> Unit,
+    onOpenTracks: () -> Unit,
+    onOpenSubtitles: () -> Unit,
     onToggleLock: () -> Unit,
     onRotate: () -> Unit,
     onShowLogs: () -> Unit
@@ -125,6 +127,12 @@ fun PlayerControls(
                     color = Color.White
                 )
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = onOpenTracks) {
+                    Text(stringResource(R.string.player_audio), color = Color.White)
+                }
+                TextButton(onClick = onOpenSubtitles) {
+                    Text(stringResource(R.string.player_subtitle), color = Color.White)
+                }
                 TextButton(onClick = onOpenSpeed) {
                     Text(
                         text = stringResource(

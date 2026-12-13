@@ -6,6 +6,8 @@ import io.github.y0ji.play.core.PlayCore
 import io.github.y0ji.play.core.Player
 import io.github.y0ji.play.core.ScanSummary
 import io.github.y0ji.play.core.Settings
+import io.github.y0ji.play.core.SubtitleFile
+import io.github.y0ji.play.core.findSubtitles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -36,6 +38,20 @@ class CoreRepository(context: Context) {
 
     suspend fun coverArt(path: String): String? = withContext(Dispatchers.IO) {
         core.coverArt(path, artworkDir)
+    }
+
+    suspend fun externalSubtitles(videoPath: String): List<SubtitleFile> =
+        withContext(Dispatchers.IO) {
+            findSubtitles(videoPath)
+        }
+
+    suspend fun savePosition(itemId: String, positionMs: Long, durationMs: Long) =
+        withContext(Dispatchers.IO) {
+            core.savePosition(itemId, positionMs, durationMs)
+        }
+
+    suspend fun resumePosition(itemId: String): Long = withContext(Dispatchers.IO) {
+        core.resumePosition(itemId)
     }
 
     fun player(itemId: String): Player = core.player(itemId)

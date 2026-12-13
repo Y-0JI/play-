@@ -11,12 +11,18 @@ import io.github.y0ji.play.core.MediaItem
 import io.github.y0ji.play.core.PlaybackState
 import io.github.y0ji.play.core.Player
 import io.github.y0ji.play.core.PlayerListener
+import io.github.y0ji.play.core.SubtitleFile
+import io.github.y0ji.play.core.TrackInfo
 import io.github.y0ji.play.playback.NativeSurfaceBridge
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -25,7 +31,11 @@ class PlayerViewModel(
     savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
     private val repository = (application as PlayApp).repository
+    private val settingsStore = (application as PlayApp).settingsStore
     private val itemId: String = savedStateHandle.get<String>("itemId").orEmpty()
+
+    // Saves must survive `onCleared`, so they use their own short-lived scope.
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _item = MutableStateFlow<MediaItem?>(null)
     val item: StateFlow<MediaItem?> = _item.asStateFlow()
@@ -36,18 +46,28 @@ class PlayerViewModel(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _tracks = MutableStateFlow<List<TrackInfo>>(emptyList())
+    val tracks: StateFlow<List<TrackInfo>> = _tracks.asStateFlow()
+
+    private val _subtitles = MutableStateFlow<List<SubtitleFile>>(emptyList())
+    val subtitles: StateFlow<List<SubtitleFile>> = _subtitles.asStateFlow()
+
     private val itemReady = CompletableDeferred<MediaItem?>()
 
     private var reportedLoaded = false
     private var reportedError: String? = null
+    private var lastPaused = false
 
     private val listener = object : PlayerListener {
         override fun onState(state: PlaybackState) {
             _state.value = state
             _error.value = state.error
+            if (state.paused && !lastPaused) saveProgress()
+            lastPaused = state.paused
             if (state.fileLoaded && !reportedLoaded) {
                 reportedLoaded = true
                 breadcrumb("file loaded, duration=${state.durationMs}")
+                refreshTracks()
             }
             if (state.error != null && state.error != reportedError) {
                 reportedError = state.error
@@ -70,6 +90,12 @@ class PlayerViewModel(
                 _error.value = getApplication<Application>().getString(R.string.player_missing)
             }
             itemReady.complete(item)
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(SAVE_INTERVAL_MS)
+                saveProgress()
+            }
         }
     }
 
@@ -96,9 +122,11 @@ class PlayerViewModel(
             breadcrumb("surface attached")
 
             breadcrumb("loading ${item.path}")
-            val resumeMs = _state.value?.positionMs ?: 0L
             withContext(Dispatchers.IO) {
                 if (generation != surfaceGeneration) return@withContext
+                val resumeMs = startPosition(item)
+                reportedLoaded = false
+                breadcrumb("start position $resumeMs")
                 runCatching { activePlayer.load(item.path, resumeMs) }
                     .onFailure { report(it) }
             }
@@ -123,7 +151,36 @@ class PlayerViewModel(
     }
 
     fun onScreenDisposed() {
+        saveProgress()
         onSurfaceDestroyed()
+    }
+
+    fun refreshTracks() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val active = player ?: return@launch
+            runCatching { active.refreshTracks() }.onSuccess { _tracks.value = it }
+        }
+    }
+
+    fun loadSubtitles() {
+        val item = _item.value ?: return
+        viewModelScope.launch {
+            _subtitles.value = runCatching { repository.externalSubtitles(item.path) }
+                .getOrDefault(emptyList())
+        }
+    }
+
+    fun selectAudioTrack(trackId: Long) {
+        changeTrack { it.setAudioTrack(trackId) }
+    }
+
+    /// A negative id turns subtitles off.
+    fun selectSubtitleTrack(trackId: Long) {
+        changeTrack { it.setSubtitleTrack(trackId) }
+    }
+
+    fun addSubtitle(path: String) {
+        changeTrack { it.addSubtitle(path) }
     }
 
     fun togglePlayPause() {
@@ -161,11 +218,39 @@ class PlayerViewModel(
 
     override fun onCleared() {
         speedBeforeBoost = null
+        saveProgress()
         surfaceGeneration++
         runCatching { NativeSurfaceBridge.detach() }
         player?.stop()
         player?.setListener(null)
         super.onCleared()
+    }
+
+    private suspend fun startPosition(item: MediaItem): Long {
+        val live = _state.value?.positionMs ?: 0L
+        if (live > 0) return live
+        if (!settingsStore.settings.value.resumeEnabled) return 0L
+        return runCatching { repository.resumePosition(item.id) }.getOrDefault(0L)
+    }
+
+    private fun saveProgress() {
+        val item = _item.value ?: return
+        val snapshot = _state.value ?: return
+        if (!snapshot.fileLoaded || snapshot.positionMs <= 0) return
+        val position = snapshot.positionMs
+        val duration = snapshot.durationMs
+        saveScope.launch {
+            runCatching { repository.savePosition(item.id, position, duration) }
+        }
+    }
+
+    private fun changeTrack(action: (Player) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val active = player ?: return@launch
+            runCatching { action(active) }.onFailure { report(it) }
+            delay(TRACK_REFRESH_DELAY_MS)
+            runCatching { active.refreshTracks() }.onSuccess { _tracks.value = it }
+        }
     }
 
     private fun report(error: Throwable) {
@@ -179,5 +264,7 @@ class PlayerViewModel(
 
     private companion object {
         const val BOOST_SPEED = 2f
+        const val SAVE_INTERVAL_MS = 5_000L
+        const val TRACK_REFRESH_DELAY_MS = 300L
     }
 }

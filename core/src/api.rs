@@ -207,7 +207,7 @@ impl Player {
             MpvEvent::PropertyChange { name } => self.handle_property(mpv, &name),
             MpvEvent::FileLoaded => {
                 self.apply_event(Event::FileLoaded);
-                self.refresh_tracks(mpv);
+                self.reload_tracks(mpv);
                 self.apply_pending_resume(mpv);
             }
             MpvEvent::EndFile { reason, error } => {
@@ -271,7 +271,7 @@ impl Player {
                     self.apply_event(Event::Speed(speed));
                 }
             }
-            "track-list" => self.refresh_tracks(mpv),
+            "track-list" => self.reload_tracks(mpv),
             _ => {}
         }
     }
@@ -288,10 +288,20 @@ impl Player {
         true
     }
 
-    fn refresh_tracks(&self, mpv: &MpvHandle) {
+    fn reload_tracks(&self, mpv: &MpvHandle) {
         if let Ok(node) = mpv.get_property_node("track-list") {
             self.apply_event(Event::Tracks(tracks_from_node(&node)));
         }
+    }
+
+    fn select_track(&self, property: &str, track_id: i64) -> Result<(), CoreError> {
+        self.with_mpv(|mpv| {
+            if track_id < 0 {
+                mpv.set_property_string(property, "no")
+            } else {
+                mpv.set_property_int64(property, track_id)
+            }
+        })
     }
 
     fn apply_pending_resume(&self, mpv: &MpvHandle) {
@@ -419,6 +429,27 @@ impl Player {
         self.with_mpv(|mpv| mpv.set_property_f64("speed", speed.clamp(0.25, 4.0)))
     }
 
+    pub fn set_audio_track(&self, track_id: i64) -> Result<(), CoreError> {
+        self.select_track("aid", track_id)
+    }
+
+    pub fn set_subtitle_track(&self, track_id: i64) -> Result<(), CoreError> {
+        self.select_track("sid", track_id)
+    }
+
+    pub fn add_subtitle(&self, path: String) -> Result<(), CoreError> {
+        self.command(&["sub-add", &path, "select"])
+    }
+
+    /// Reads `track-list` again and returns the fresh list.
+    pub fn refresh_tracks(&self) -> Vec<TrackInfo> {
+        let mpv = self.inner.lock().mpv.clone();
+        if let Some(mpv) = mpv {
+            self.reload_tracks(&mpv);
+        }
+        self.tracks()
+    }
+
     pub fn set_surface_size(&self, width: i64, height: i64) {
         if width <= 0 || height <= 0 {
             return;
@@ -491,6 +522,23 @@ impl PlayCore {
 
     pub fn save_settings(&self, settings: Settings) -> Result<(), CoreError> {
         settings::save_settings(&self.db, &settings)
+    }
+
+    /// Stores the watched position. A position within 3 s of the end is saved as 0.
+    pub fn save_position(
+        &self,
+        item_id: String,
+        position_ms: i64,
+        duration_ms: i64,
+    ) -> Result<(), CoreError> {
+        let near_end = duration_ms > 0 && position_ms >= duration_ms - 3_000;
+        let position = if near_end { 0 } else { position_ms.max(0) };
+        self.db
+            .save_position(&item_id, position, duration_ms.max(0))
+    }
+
+    pub fn resume_position(&self, item_id: String) -> Result<i64, CoreError> {
+        self.db.resume_position(&item_id)
     }
 
     pub fn player(&self, item_id: String) -> Arc<Player> {
@@ -600,6 +648,34 @@ mod tests {
         let last = states.last().expect("state terakhir");
         assert_eq!(last.duration_ms, 0);
         assert!(!last.file_loaded);
+    }
+
+    #[test]
+    fn track_selection_without_mpv_reports_not_ready() {
+        let player = super::Player::new("id1".into());
+        let error = player.set_audio_track(2).expect_err("belum ada mpv");
+        assert!(error.to_string().contains("pemutar belum siap"));
+        let error = player.set_subtitle_track(-1).expect_err("belum ada mpv");
+        assert!(error.to_string().contains("pemutar belum siap"));
+        let error = player
+            .add_subtitle("/tmp/film.id.srt".into())
+            .expect_err("belum ada mpv");
+        assert!(error.to_string().contains("pemutar belum siap"));
+        assert!(player.refresh_tracks().is_empty());
+    }
+
+    #[test]
+    fn saves_and_resumes_position() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("play.db");
+        let core = super::PlayCore::new(db_path.to_string_lossy().into_owned()).expect("open core");
+        assert_eq!(core.resume_position("id1".into()).expect("resume"), 0);
+        core.save_position("id1".into(), 42_000, 600_000)
+            .expect("save");
+        assert_eq!(core.resume_position("id1".into()).expect("resume"), 42_000);
+        core.save_position("id1".into(), 599_000, 600_000)
+            .expect("save near end");
+        assert_eq!(core.resume_position("id1".into()).expect("resume"), 0);
     }
 
     #[test]

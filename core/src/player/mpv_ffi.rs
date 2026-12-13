@@ -201,6 +201,15 @@ impl MpvHandle {
         )
     }
 
+    pub fn set_property_int64(&self, name: &str, value: i64) -> Result<(), CoreError> {
+        let mut value = value;
+        self.set_property_raw(
+            name,
+            MPV_FORMAT_INT64,
+            &mut value as *mut i64 as *mut c_void,
+        )
+    }
+
     pub fn set_property_flag(&self, name: &str, value: bool) -> Result<(), CoreError> {
         let mut flag = if value { 1 } else { 0 };
         self.set_property_raw(
