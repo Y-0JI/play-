@@ -485,6 +485,12 @@ impl Player {
         self.tracks()
     }
 
+    /// Switches video output off (audio only) or back on, e.g. when the screen
+    /// turns off or the app goes to the background while playing.
+    pub fn set_audio_only(&self, enabled: bool) -> Result<(), CoreError> {
+        self.with_mpv(|mpv| mpv.set_property_string("vo", if enabled { "null" } else { "gpu" }))
+    }
+
     pub fn set_surface_size(&self, width: i64, height: i64) {
         if width <= 0 || height <= 0 {
             return;
@@ -703,6 +709,8 @@ mod tests {
             .expect_err("belum ada mpv");
         assert!(error.to_string().contains("pemutar belum siap"));
         assert!(player.refresh_tracks().is_empty());
+        let error = player.set_audio_only(true).expect_err("belum ada mpv");
+        assert!(error.to_string().contains("pemutar belum siap"));
     }
 
     #[test]

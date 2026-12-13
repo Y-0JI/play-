@@ -1,5 +1,6 @@
 package io.github.y0ji.play
 
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,11 +18,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.y0ji.play.permissions.StoragePermission
+import io.github.y0ji.play.playback.PipState
 import io.github.y0ji.play.ui.AppNav
 import io.github.y0ji.play.ui.permission.PermissionGate
 import io.github.y0ji.play.ui.theme.PlayTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        PipState.inPictureInPicture = isInPictureInPictureMode
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

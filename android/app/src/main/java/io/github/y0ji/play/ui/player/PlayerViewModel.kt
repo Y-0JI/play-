@@ -14,6 +14,8 @@ import io.github.y0ji.play.core.PlayerListener
 import io.github.y0ji.play.core.SubtitleFile
 import io.github.y0ji.play.core.TrackInfo
 import io.github.y0ji.play.playback.NativeSurfaceBridge
+import io.github.y0ji.play.playback.PipState
+import io.github.y0ji.play.playback.PlaybackSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +59,26 @@ class PlayerViewModel(
     private var reportedLoaded = false
     private var reportedError: String? = null
     private var lastPaused = false
+    private var audioOnly = false
+
+    private val commands = object : PlaybackSession.Commands {
+        override fun play() {
+            if (_state.value?.paused == true) togglePlayPause()
+        }
+
+        override fun pause() {
+            if (_state.value?.paused == false) togglePlayPause()
+        }
+
+        override fun seekTo(positionMs: Long) {
+            this@PlayerViewModel.seekTo(positionMs)
+        }
+
+        override fun stop() {
+            saveProgress()
+            if (_state.value?.paused == false) togglePlayPause()
+        }
+    }
 
     private val listener = object : PlayerListener {
         override fun onState(state: PlaybackState) {
@@ -64,6 +86,7 @@ class PlayerViewModel(
             _error.value = state.error
             if (state.paused && !lastPaused) saveProgress()
             lastPaused = state.paused
+            publishNow()
             if (state.fileLoaded && !reportedLoaded) {
                 reportedLoaded = true
                 breadcrumb("file loaded, duration=${state.durationMs}")
@@ -83,6 +106,7 @@ class PlayerViewModel(
     private var attachedGeneration = -1
 
     init {
+        PlaybackSession.commands = commands
         viewModelScope.launch {
             val item = runCatching { repository.getItem(itemId) }.getOrNull()
             _item.value = item
@@ -90,6 +114,7 @@ class PlayerViewModel(
                 _error.value = getApplication<Application>().getString(R.string.player_missing)
             }
             itemReady.complete(item)
+            publishNow()
         }
         viewModelScope.launch {
             while (isActive) {
@@ -119,6 +144,7 @@ class PlayerViewModel(
                     return@launch
                 }
             attachedGeneration = generation
+            audioOnly = false
             breadcrumb("surface attached")
 
             breadcrumb("loading ${item.path}")
@@ -143,10 +169,48 @@ class PlayerViewModel(
 
     fun onSurfaceDestroyed() {
         surfaceGeneration++
-        if (attachedGeneration >= 0) {
-            attachedGeneration = -1
-            runCatching { NativeSurfaceBridge.detach() }
-            player?.stop()
+        if (attachedGeneration < 0) return
+        attachedGeneration = -1
+        // Audio-only keeps playing until a new surface arrives (screen off,
+        // app in background); otherwise the player is torn down.
+        if (audioOnly) return
+        runCatching { NativeSurfaceBridge.detach() }
+        player?.stop()
+    }
+
+    /** Screen off or app in background: keep audio, drop the video output. */
+    fun onActivityPaused() {
+        if (PipState.inPictureInPicture) return
+        val snapshot = _state.value ?: return
+        if (!snapshot.fileLoaded || snapshot.paused) return
+        if (player == null || audioOnly) return
+        audioOnly = true
+        breadcrumb("audio only: ya")
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { player?.setAudioOnly(true) }
+                .onFailure {
+                    audioOnly = false
+                    breadcrumb("audio only gagal: ${it.message}")
+                }
+        }
+    }
+
+    fun onActivityResumed() {
+        if (!audioOnly) return
+        restoreVideo()
+    }
+
+    /** Picture-in-picture is visible, so the video output must stay on. */
+    fun onPipChanged(inPip: Boolean) {
+        if (inPip && audioOnly) restoreVideo()
+    }
+
+    private fun restoreVideo() {
+        audioOnly = false
+        if (attachedGeneration < 0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { player?.setAudioOnly(false) }
+                .onFailure { breadcrumb("video kembali gagal: ${it.message}") }
         }
     }
 
@@ -218,6 +282,7 @@ class PlayerViewModel(
 
     override fun onCleared() {
         speedBeforeBoost = null
+        PlaybackSession.release(commands)
         saveProgress()
         surfaceGeneration++
         runCatching { NativeSurfaceBridge.detach() }
@@ -242,6 +307,19 @@ class PlayerViewModel(
         saveScope.launch {
             runCatching { repository.savePosition(item.id, position, duration) }
         }
+    }
+
+    private fun publishNow() {
+        val snapshot = _state.value ?: return
+        PlaybackSession.publish(
+            PlaybackSession.Now(
+                title = _item.value?.title.orEmpty(),
+                positionMs = snapshot.positionMs,
+                durationMs = snapshot.durationMs,
+                paused = snapshot.paused,
+                loaded = snapshot.fileLoaded
+            )
+        )
     }
 
     private fun changeTrack(action: (Player) -> Unit) {

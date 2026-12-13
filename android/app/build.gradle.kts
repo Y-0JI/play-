@@ -57,6 +57,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
+    implementation(libs.androidx.media)
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
     implementation("dev.jdtech.mpv:libmpv:0.4.1")
 

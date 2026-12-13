@@ -48,6 +48,7 @@ fun PlayerControls(
     onOpenSubtitles: () -> Unit,
     onToggleLock: () -> Unit,
     onRotate: () -> Unit,
+    onPictureInPicture: () -> Unit,
     onShowLogs: () -> Unit
 ) {
     Column(
@@ -83,6 +84,13 @@ fun PlayerControls(
                 Icon(
                     painter = painterResource(R.drawable.ic_rotate),
                     contentDescription = stringResource(R.string.player_rotate),
+                    tint = Color.White
+                )
+            }
+            IconButton(onClick = onPictureInPicture) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_pip),
+                    contentDescription = stringResource(R.string.player_pip),
                     tint = Color.White
                 )
             }

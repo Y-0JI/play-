@@ -1,14 +1,22 @@
 package io.github.y0ji.play.ui.player
 
+import android.Manifest
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.os.Build
+import android.util.Rational
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -46,10 +54,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.y0ji.play.R
 import io.github.y0ji.play.core.TrackInfo
+import io.github.y0ji.play.playback.PipState
+import io.github.y0ji.play.playback.PlaybackService
 import io.github.y0ji.play.util.formatDuration
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -73,6 +86,10 @@ fun PlayerScreen(
     val audioManager = remember(context) {
         runCatching { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }.getOrNull()
     }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    val inPip = PipState.inPictureInPicture
 
     var controlsVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
@@ -122,6 +139,18 @@ fun PlayerScreen(
         viewModel.seekTo(target)
     }
 
+    fun enterPipMode() {
+        val target = activity ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        runCatching {
+            target.enterPictureInPictureMode(
+                PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+            )
+        }
+    }
+
     fun rotateScreen() {
         val target = activity ?: return
         target.requestedOrientation =
@@ -147,12 +176,39 @@ fun PlayerScreen(
         }
     }
 
+    // The notification needs a runtime permission on Android 13 and newer.
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Keep playback in the background through the foreground service.
+    LaunchedEffect(state?.fileLoaded) {
+        if (state?.fileLoaded == true) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, PlaybackService::class.java)
+                )
+            }
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onActivityPaused() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onActivityResumed() }
+    LaunchedEffect(inPip) { viewModel.onPipChanged(inPip) }
+
     BackHandler(onBack = onBack)
     DisposableEffect(Unit) {
         view.keepScreenOn = true
         onDispose {
             view.keepScreenOn = false
             viewModel.onScreenDisposed()
+            runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
         }
     }
 
@@ -189,7 +245,7 @@ fun PlayerScreen(
         )
 
         GestureBox(
-            enabled = !locked,
+            enabled = !locked && !inPip,
             durationMs = state?.durationMs ?: 0L,
             positionMs = pendingSeek ?: state?.positionMs ?: 0L,
             brightness = brightness,
@@ -242,7 +298,7 @@ fun PlayerScreen(
             else -> state?.positionMs ?: 0L
         }
 
-        if (controlsVisible && !locked) {
+        if (controlsVisible && !locked && !inPip) {
             PlayerControls(
                 title = item?.title.orEmpty(),
                 state = state,
@@ -275,6 +331,7 @@ fun PlayerScreen(
                     controlsVisible = false
                 },
                 onRotate = { rotateScreen() },
+                onPictureInPicture = { enterPipMode() },
                 onShowLogs = {
                     logs = viewModel.debugLogs()
                     showLogs = true
@@ -282,7 +339,7 @@ fun PlayerScreen(
             )
         }
 
-        if (locked) {
+        if (locked && !inPip) {
             IconButton(
                 onClick = {
                     locked = false

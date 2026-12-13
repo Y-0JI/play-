@@ -37,6 +37,12 @@
     <string name="player_subtitle_off">Nonaktif</string>
     <string name="player_subtitle_external">%1$s (berkas)</string>
     <string name="player_track_empty">Tidak ada pilihan lain.</string>
+    <string name="player_pip">Mode layar kecil</string>
+    <string name="notification_channel_playback">Pemutaran</string>
+    <string name="notification_recent">Sedang diputar</string>
+    <string name="notification_rewind">Mundur 10 detik</string>
+    <string name="notification_forward">Maju 10 detik</string>
+    <string name="notification_stop">Hentikan</string>
     <string name="player_speed">Kecepatan</string>
     <string name="player_speed_option">%1$s×</string>
     <string name="player_percent">%1$d%%</string>
