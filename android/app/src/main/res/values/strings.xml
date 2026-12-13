@@ -21,6 +21,11 @@
     <string name="player_play">Putar</string>
     <string name="player_pause">Jeda</string>
     <string name="player_missing">Media tidak ditemukan. Pindai ulang penyimpanan.</string>
+    <string name="player_log">Log</string>
+    <string name="player_log_title">Log pemutar</string>
+    <string name="player_log_empty">Belum ada log.</string>
+    <string name="player_log_copy">Salin</string>
+    <string name="player_log_close">Tutup</string>
     <string name="no_results">Tidak ada hasil untuk “%1$s”.</string>
     <string name="permission_title">Akses penyimpanan</string>
     <string name="permission_body">Play memerlukan akses ke semua file untuk memindai video dan audio di perangkat Anda. Aplikasi tidak meminta akses internet dan tidak mengirim data ke mana pun.</string>

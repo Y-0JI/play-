@@ -17,10 +17,12 @@ pub extern "system" fn Java_io_github_y0ji_play_playback_NativeSurfaceBridge_att
     mut unowned_env: EnvUnowned<'_>,
     _this: JObject<'_>,
     surface: JObject<'_>,
+    width: i32,
+    height: i32,
 ) {
     unowned_env
         .with_env(|env| -> Result<(), CoreError> {
-            let result = attach(env, surface);
+            let result = attach(env, surface, width, height);
             if let Err(error) = &result {
                 if let Some(player) = current_player() {
                     player.apply_event(Event::Error(error.to_string()));
@@ -47,7 +49,12 @@ pub extern "system" fn Java_io_github_y0ji_play_playback_NativeSurfaceBridge_det
         .resolve_with::<LogContextErrorAndDefault, _>(|| "NativeSurfaceBridge.detach".to_string());
 }
 
-fn attach(env: &mut Env<'_>, surface: JObject<'_>) -> Result<(), CoreError> {
+fn attach(
+    env: &mut Env<'_>,
+    surface: JObject<'_>,
+    width: i32,
+    height: i32,
+) -> Result<(), CoreError> {
     register_java_vm(env)?;
 
     // mpv's Android video output treats `wid` as the Java Surface object
@@ -58,7 +65,7 @@ fn attach(env: &mut Env<'_>, surface: JObject<'_>) -> Result<(), CoreError> {
     let player = current_player().ok_or_else(|| CoreError::Player {
         detail: "tidak ada player aktif".into(),
     })?;
-    player.attach_surface(window_id)?;
+    player.attach_surface(window_id, width as i64, height as i64)?;
     *CURRENT_SURFACE.lock() = Some(surface);
     Ok(())
 }

@@ -41,6 +41,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     val error: StateFlow<String?> = _error.asStateFlow()
 
     private var extraRoots: List<String> = emptyList()
+    private var lastScanAt = 0L
 
     init {
         viewModelScope.launch {
@@ -59,19 +60,28 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun rescan() {
         viewModelScope.launch {
             reload()
-            scan()
+            scanInternal(notify = true)
         }
     }
 
-    fun scan() {
+    fun refreshOnResume() {
+        val now = System.currentTimeMillis()
+        if (now - lastScanAt < 10_000L) return
+        scanInternal(notify = false)
+    }
+
+    fun scan() = scanInternal(notify = true)
+
+    private fun scanInternal(notify: Boolean) {
         if (_scanning.value) return
+        lastScanAt = System.currentTimeMillis()
         val application = getApplication<Application>()
         val roots = Roots.dedupe(StoragePermission.storageRoots(application) + extraRoots)
+        _scanning.value = true
         viewModelScope.launch {
-            _scanning.value = true
             _error.value = null
             val result = runCatching { repository.scan(roots) }
-            result.onSuccess { summary -> _lastScan.value = summary }
+            result.onSuccess { summary -> if (notify) _lastScan.value = summary }
             result.onFailure { _error.value = it.message ?: it.javaClass.simpleName }
             if (result.isSuccess) {
                 reload()

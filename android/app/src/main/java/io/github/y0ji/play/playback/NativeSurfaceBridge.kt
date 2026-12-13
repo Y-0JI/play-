@@ -7,7 +7,7 @@ object NativeSurfaceBridge {
         System.loadLibrary("play_core")
     }
 
-    external fun attach(surface: Surface)
+    external fun attach(surface: Surface, width: Int, height: Int)
 
     external fun detach()
 }

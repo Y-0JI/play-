@@ -6,6 +6,7 @@ use crate::scanner;
 use crate::settings::{self, Settings};
 use crate::subtitle::SubtitleFile;
 use parking_lot::Mutex;
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{JoinHandle, ThreadId};
@@ -22,9 +23,12 @@ const MPV_OPTIONS: &[(&str, &str)] = &[
     ("audio-normalize-downmix", "yes"),
     ("idle", "yes"),
     ("keep-open", "yes"),
+    ("force-window", "yes"),
     ("config", "no"),
     ("osc", "no"),
 ];
+
+const LOG_LIMIT: usize = 300;
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 const OBSERVED_PROPERTIES: &[(&str, u64)] = &[
@@ -67,6 +71,7 @@ struct PlayerInner {
     pending_load: Option<String>,
     pending_resume_ms: i64,
     last_position_emit: Option<Instant>,
+    logs: VecDeque<String>,
 }
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -83,6 +88,7 @@ impl Player {
                 pending_load: None,
                 pending_resume_ms: 0,
                 last_position_emit: None,
+                logs: VecDeque::new(),
             }),
         }
     }
@@ -109,19 +115,31 @@ impl Player {
         }
     }
 
-    pub(crate) fn attach_surface(self: &Arc<Self>, window_id: i64) -> Result<(), CoreError> {
+    pub(crate) fn attach_surface(
+        self: &Arc<Self>,
+        window_id: i64,
+        width: i64,
+        height: i64,
+    ) -> Result<(), CoreError> {
         self.detach_mpv();
+        self.log_line(format!(
+            "attach surface wid={window_id} size={width}x{height}"
+        ));
 
         let mpv = Arc::new(MpvHandle::create()?);
+        mpv.request_log_messages("info")?;
         for (name, value) in MPV_OPTIONS {
             mpv.set_option_string(name, value)?;
         }
+        if cfg!(target_os = "android") && width > 0 && height > 0 {
+            mpv.set_option_string("android-surface-size", &format!("{width}x{height}"))?;
+        }
         mpv.set_option_int64("wid", window_id)?;
         mpv.initialize()?;
+        self.log_line("mpv initialized".to_string());
         for (name, id) in OBSERVED_PROPERTIES {
             mpv.observe(name, *id)?;
         }
-        mpv.request_log_messages("error")?;
 
         let running = Arc::new(AtomicBool::new(true));
         let thread_running = running.clone();
@@ -156,6 +174,7 @@ impl Player {
         if let Some(path) = pending_load {
             self.start_load(&path)?;
         }
+        self.log_line("mpv event thread started".to_string());
         Ok(())
     }
 
@@ -202,9 +221,11 @@ impl Player {
                 level,
                 text,
             } => {
+                let line = format!("mpv {level}: {prefix}{text}");
                 if level == "error" || level == "fatal" {
-                    eprintln!("mpv {level}: {prefix}{text}");
+                    eprintln!("{line}");
                 }
+                self.log_line(line);
             }
             MpvEvent::Shutdown => {
                 self.inner.lock().running.store(false, Ordering::SeqCst);
@@ -286,7 +307,16 @@ impl Player {
     }
 
     fn start_load(&self, path: &str) -> Result<(), CoreError> {
+        self.log_line(format!("load {path}"));
         self.command(&["loadfile", path, "replace"])
+    }
+
+    fn log_line(&self, line: String) {
+        let mut inner = self.inner.lock();
+        if inner.logs.len() >= LOG_LIMIT {
+            inner.logs.pop_front();
+        }
+        inner.logs.push_back(line);
     }
 
     // The stored handle is removed under this lock and destroyed only after
@@ -343,6 +373,10 @@ impl Player {
         self.inner.lock().machine.tracks()
     }
 
+    pub fn debug_logs(&self) -> Vec<String> {
+        self.inner.lock().logs.iter().cloned().collect()
+    }
+
     pub fn load(&self, path: String, resume_ms: i64) -> Result<(), CoreError> {
         {
             let mut inner = self.inner.lock();
@@ -382,6 +416,16 @@ impl Player {
             });
         }
         self.with_mpv(|mpv| mpv.set_property_f64("speed", speed.clamp(0.25, 4.0)))
+    }
+
+    pub fn set_surface_size(&self, width: i64, height: i64) {
+        if width <= 0 || height <= 0 {
+            return;
+        }
+        if cfg!(target_os = "android") {
+            let size = format!("{width}x{height}");
+            let _ = self.with_mpv(|mpv| mpv.set_property_string("android-surface-size", &size));
+        }
     }
 
     pub fn stop(&self) {

@@ -61,7 +61,7 @@ class PlayerViewModel(
         }
     }
 
-    fun onSurfaceAvailable(surface: Surface) {
+    fun onSurfaceAvailable(surface: Surface, width: Int, height: Int) {
         val generation = ++surfaceGeneration
         viewModelScope.launch {
             val item = itemReady.await() ?: return@launch
@@ -73,7 +73,7 @@ class PlayerViewModel(
             }
             if (generation != surfaceGeneration) return@launch
 
-            runCatching { NativeSurfaceBridge.attach(surface) }
+            runCatching { NativeSurfaceBridge.attach(surface, width, height) }
                 .onFailure {
                     report(it)
                     return@launch
@@ -86,6 +86,14 @@ class PlayerViewModel(
                 runCatching { activePlayer.load(item.path, resumeMs) }
                     .onFailure { report(it) }
             }
+        }
+    }
+
+    fun onSurfaceChanged(width: Int, height: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                player?.setSurfaceSize(width.toLong(), height.toLong())
+            }.onFailure { report(it) }
         }
     }
 
@@ -113,6 +121,9 @@ class PlayerViewModel(
             runCatching { player?.seek(positionMs) }.onFailure { report(it) }
         }
     }
+
+    fun debugLogs(): List<String> =
+        runCatching { player?.debugLogs() }.getOrDefault(emptyList())
 
     override fun onCleared() {
         surfaceGeneration++
