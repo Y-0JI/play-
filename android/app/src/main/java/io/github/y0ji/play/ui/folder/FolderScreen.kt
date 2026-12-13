@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.y0ji.play.R
-import io.github.y0ji.play.ui.library.MediaRow
+import io.github.y0ji.play.ui.library.MediaGrid
 import io.github.y0ji.play.util.folderLabel
 
 @Composable
@@ -67,17 +64,15 @@ fun FolderScreen(
                 modifier = Modifier.padding(16.dp)
             )
         } else {
-            LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
-                items(items, key = { it.id }) { item ->
-                    MediaRow(item) {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.player_coming_soon),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    HorizontalDivider()
-                }
+            MediaGrid(
+                items = items,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.player_coming_soon),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }

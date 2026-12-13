@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,8 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.y0ji.play.R
-import io.github.y0ji.play.core.MediaItem
 import io.github.y0ji.play.util.folderLabel
+import io.github.y0ji.play.util.folderSearchResults
 
 @Composable
 fun LibraryScreen(
@@ -129,30 +127,49 @@ fun LibraryScreen(
         }
 
         val searching = query.isNotBlank()
-        val shown = when {
-            searching -> searchResults
-            tab == 2 -> recent
-            else -> items
+        val matchedFolders = remember(folders, query) {
+            folderSearchResults(folders, query)
         }
         when {
-            !searching && tab == 1 && folders.isNotEmpty() -> FolderList(
-                folders = folders,
-                onOpenFolder = onOpenFolder
-            )
+            tab == 1 -> {
+                val visibleFolders = if (searching) matchedFolders else folders
+                if (visibleFolders.isEmpty()) {
+                    EmptyState(
+                        searching = searching,
+                        query = query,
+                        scanning = scanning,
+                        onScan = viewModel::scan
+                    )
+                } else {
+                    FolderList(
+                        folders = visibleFolders,
+                        onOpenFolder = onOpenFolder
+                    )
+                }
+            }
 
-            shown.isEmpty() -> EmptyState(
-                searching = searching,
-                query = query,
-                scanning = scanning,
-                onScan = viewModel::scan
-            )
-
-            else -> MediaGrid(shown) {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.player_coming_soon),
-                    Toast.LENGTH_SHORT
-                ).show()
+            else -> {
+                val shown = when {
+                    searching -> searchResults
+                    tab == 2 -> recent
+                    else -> items
+                }
+                if (shown.isEmpty()) {
+                    EmptyState(
+                        searching = searching,
+                        query = query,
+                        scanning = scanning,
+                        onScan = viewModel::scan
+                    )
+                } else {
+                    MediaGrid(shown) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.player_coming_soon),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         }
     }
@@ -186,21 +203,6 @@ private fun FolderList(folders: List<String>, onOpenFolder: (String) -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun MediaGrid(items: List<MediaItem>, onClick: (MediaItem) -> Unit) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 160.dp),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        gridItems(items, key = { it.id }) { item ->
-            MediaCard(item) { onClick(item) }
         }
     }
 }
