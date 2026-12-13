@@ -54,4 +54,57 @@ mod tests {
         assert_eq!(super::MPV_FORMAT_NODE_ARRAY, 7);
         assert_eq!(super::MPV_FORMAT_NODE_MAP, 8);
     }
+
+    #[test]
+    fn maps_events() {
+        let raw = |event_id| super::MpvEventRaw {
+            event_id,
+            error: 0,
+            reply_userdata: 0,
+            data: std::ptr::null_mut(),
+        };
+        assert_eq!(
+            unsafe { super::map_event(&raw(super::MPV_EVENT_FILE_LOADED)) },
+            Some(super::MpvEvent::FileLoaded)
+        );
+        assert_eq!(
+            unsafe { super::map_event(&raw(super::MPV_EVENT_SHUTDOWN)) },
+            Some(super::MpvEvent::Shutdown)
+        );
+        assert_eq!(
+            unsafe { super::map_event(&raw(super::MPV_EVENT_TICK)) },
+            Some(super::MpvEvent::Other(super::MPV_EVENT_TICK))
+        );
+    }
+
+    #[test]
+    fn converts_mpv_node_map() {
+        use std::ffi::CString;
+
+        let key = CString::new("title").unwrap();
+        let value = CString::new("1080p").unwrap();
+        let mut keys = [key.as_ptr() as *mut std::ffi::c_char];
+        let mut values = [super::MpvNodeRaw {
+            u: super::MpvNodeUnion {
+                string: value.as_ptr() as *mut std::ffi::c_char,
+            },
+            format: super::MPV_FORMAT_STRING,
+        }];
+        let mut list = super::MpvNodeListRaw {
+            num: 1,
+            values: values.as_mut_ptr(),
+            keys: keys.as_mut_ptr(),
+        };
+        let raw = super::MpvNodeRaw {
+            u: super::MpvNodeUnion { list: &mut list },
+            format: super::MPV_FORMAT_NODE_MAP,
+        };
+        assert_eq!(
+            unsafe { super::convert_node(&raw) },
+            super::MpvNode::Map(vec![(
+                "title".into(),
+                super::MpvNode::String("1080p".into())
+            )])
+        );
+    }
 }
