@@ -1,6 +1,5 @@
 package io.github.y0ji.play.ui.player
 
-import android.graphics.Color
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -33,7 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -70,13 +69,13 @@ fun PlayerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.BLACK)
+            .background(Color.Black)
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 SurfaceView(context).apply {
-                    setBackgroundColor(Color.BLACK)
+                    setBackgroundColor(android.graphics.Color.BLACK)
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
                             viewModel.onSurfaceAvailable(holder.surface)
@@ -102,11 +101,11 @@ fun PlayerScreen(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                CircularProgressIndicator(color = Color.WHITE)
+                CircularProgressIndicator(color = Color.White)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = stringResource(R.string.player_loading),
-                    color = Color.WHITE
+                    color = Color.White
                 )
             }
         }
@@ -123,11 +122,11 @@ fun PlayerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onBack) {
-                    Text(stringResource(R.string.back), color = Color.WHITE)
+                    Text(stringResource(R.string.back), color = Color.White)
                 }
                 Text(
                     text = item?.title.orEmpty(),
-                    color = Color.WHITE,
+                    color = Color.White,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -139,7 +138,7 @@ fun PlayerScreen(
                 error?.let { message ->
                     Text(
                         text = stringResource(R.string.player_error, message),
-                        color = ComposeColor(0xFFFF8A80),
+                        color = Color(0xFFFF8A80),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -148,7 +147,7 @@ fun PlayerScreen(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .padding(8.dp),
-                        color = Color.WHITE
+                        color = Color.White
                     )
                 }
 
@@ -183,18 +182,18 @@ fun PlayerScreen(
                             contentDescription = stringResource(
                                 if (state?.paused == true) R.string.player_play else R.string.player_pause
                             ),
-                            tint = Color.WHITE
+                            tint = Color.White
                         )
                     }
                     Text(
                         text = "${formatDuration(position)} / ${formatDuration(duration)}",
-                        color = Color.WHITE
+                        color = Color.White
                     )
                     Spacer(Modifier.weight(1f))
                     if (dragging) {
                         Text(
                             text = formatDuration(dragPosition),
-                            color = Color.WHITE
+                            color = Color.White
                         )
                     }
                 }
