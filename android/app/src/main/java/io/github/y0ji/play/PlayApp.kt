@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import android.os.Environment
 import android.util.Log
+import io.github.y0ji.play.core.setSubtitleFonts
 import io.github.y0ji.play.data.CoreRepository
 import io.github.y0ji.play.data.SettingsStore
 import java.io.File
@@ -25,6 +26,29 @@ class PlayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         installCrashLogger()
+        installSubtitleFont()
+    }
+
+    /**
+     * The Android libmpv build has no fontconfig, so libass cannot render text
+     * without a font file of its own. Copy one system font into app storage and
+     * let the core pass it to mpv.
+     */
+    private fun installSubtitleFont() {
+        runCatching {
+            val source = File("/system/fonts/Roboto-Regular.ttf")
+            if (!source.isFile) {
+                breadcrumb("subtitle font: Roboto-Regular.ttf tidak ada")
+                return
+            }
+            val dir = File(filesDir, "subfonts").apply { mkdirs() }
+            val target = File(dir, source.name)
+            if (!target.isFile || target.length() != source.length()) {
+                source.copyTo(target, overwrite = true)
+            }
+            setSubtitleFonts(dir.absolutePath, "Roboto")
+            breadcrumb("subtitle font: ${target.absolutePath}")
+        }.onFailure { breadcrumb("subtitle font gagal: ${it.message}") }
     }
 
     /** Keeps the last steps in memory so a crash report shows where it died. */

@@ -27,6 +27,7 @@ const MPV_OPTIONS: &[(&str, &str)] = &[
     ("force-window", "yes"),
     ("config", "no"),
     ("osc", "no"),
+    ("sub-visibility", "yes"),
 ];
 
 const LOG_LIMIT: usize = 300;
@@ -51,6 +52,15 @@ pub enum CoreError {
 }
 
 static CURRENT_PLAYER: Mutex<Option<Arc<Player>>> = Mutex::new(None);
+
+// The Android libmpv build has no fontconfig, so libass cannot find a system
+// font by itself. The app copies one font into its own folder and hands the
+// folder plus the font family to mpv before initialization.
+static SUBTITLE_FONTS: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+fn subtitle_fonts() -> Option<(String, String)> {
+    SUBTITLE_FONTS.lock().clone()
+}
 
 #[cfg(target_os = "android")]
 pub(crate) fn current_player() -> Option<Arc<Player>> {
@@ -131,6 +141,19 @@ impl Player {
         mpv.request_log_messages("info")?;
         for (name, value) in MPV_OPTIONS {
             mpv.set_option_string(name, value)?;
+        }
+        if let Some((dir, family)) = subtitle_fonts() {
+            // Subtitle rendering must not stop playback, so failures only log.
+            let result = mpv
+                .set_option_string("sub-fonts-dir", &dir)
+                .and_then(|_| mpv.set_option_string("sub-font", &family))
+                .and_then(|_| mpv.set_option_string("sub-ass-override", "force"));
+            match result {
+                Ok(()) => self.log_line(format!("subtitle font: {family} dari {dir}")),
+                Err(error) => self.log_line(format!("subtitle font gagal: {error}")),
+            }
+        } else {
+            self.log_line("subtitle font: tidak ada".to_string());
         }
         if cfg!(target_os = "android") && width > 0 && height > 0 {
             mpv.set_option_string("android-surface-size", &format!("{width}x{height}"))?;
@@ -434,11 +457,23 @@ impl Player {
     }
 
     pub fn set_subtitle_track(&self, track_id: i64) -> Result<(), CoreError> {
-        self.select_track("sid", track_id)
+        self.with_mpv(|mpv| {
+            if track_id >= 0 {
+                mpv.set_property_flag("sub-visibility", true)?;
+            }
+            if track_id < 0 {
+                mpv.set_property_string("sid", "no")
+            } else {
+                mpv.set_property_int64("sid", track_id)
+            }
+        })
     }
 
     pub fn add_subtitle(&self, path: String) -> Result<(), CoreError> {
-        self.command(&["sub-add", &path, "select"])
+        self.with_mpv(|mpv| {
+            mpv.command(&["sub-add", &path, "select"])?;
+            mpv.set_property_flag("sub-visibility", true)
+        })
     }
 
     /// Reads `track-list` again and returns the fresh list.
@@ -567,6 +602,12 @@ pub fn find_subtitles(video_path: String) -> Vec<SubtitleFile> {
     crate::subtitle::find_subtitles(&video_path)
 }
 
+/// Points subtitle rendering at a font the app keeps in its own storage.
+#[uniffi::export]
+pub fn set_subtitle_fonts(dir: String, family: String) {
+    *SUBTITLE_FONTS.lock() = Some((dir, family));
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -662,6 +703,15 @@ mod tests {
             .expect_err("belum ada mpv");
         assert!(error.to_string().contains("pemutar belum siap"));
         assert!(player.refresh_tracks().is_empty());
+    }
+
+    #[test]
+    fn subtitle_fonts_are_stored() {
+        super::set_subtitle_fonts("/tmp/fonts".into(), "Roboto".into());
+        assert_eq!(
+            super::subtitle_fonts(),
+            Some(("/tmp/fonts".to_string(), "Roboto".to_string()))
+        );
     }
 
     #[test]
