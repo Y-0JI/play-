@@ -27,15 +27,16 @@ Baca dokumen ini sampai habis sebelum menyentuh kode. Urutan bacaan yang disaran
 
 | Item | Status |
 |---|---|
-| HEAD | `36f9f5c` |
-| CI terakhir | run `49121570219` — **success** |
-| APK terakhir | `play-debug-m4b.apk` (128 MB, sudah dipasang di tablet) |
-| SHA-256 | `35c9566f07198558fa4e94dbe00ca2ffe6dcf722ed1845cbb4f4bb16764763d4` |
-| Task selesai | Task 1–14 |
-| Task berikutnya | Task 15 (belum boleh dimulai sampai pengguna memberi izin) |
+| HEAD | `9eb0904` |
+| CI terakhir | run `49126317090` — **success** |
+| APK terakhir | `play-debug-m5.apk` (128 MB, sudah dipasang di tablet 22:32) |
+| SHA-256 | `ee12f9900effb37395f5b11db8f94b72b4c1e922cf04f75044324c7d43dd0cf3` |
+| Task selesai | Task 1–15 |
+| Task berikutnya | Task 16 (belum boleh dimulai sampai pengguna memberi izin) |
 | Gate M0 | PASS |
 | Gate M1 | PASS |
-| Gate M2 | **Smoke playback PASS**, gate formal menunggu uji `play-debug-m4b.apk` (lihat §4) |
+| Gate M2 | PASS (pengguna: subtitle, track, resume normal) |
+| Gate M3 | menunggu uji `play-debug-m5.apk` (lihat §4.3) |
 
 Hasil uji `play-debug-m4.apk` (Task 14): track audio/subtitle, resume dan gesture normal,
 tetapi **subtitle tidak muncul**. Dua penyebab ditemukan dan diperbaiki di `36f9f5c`
@@ -109,7 +110,29 @@ Sesuai plan (`docs/superpowers/plans/2026-12-12-play-v1.md`, §Task 13):
 - Resume: `resume_ms` dari history, seek setelah `FileLoaded` jika >5 detik (sudah ada mekanismenya), auto-save tiap 5 detik + saat pause/stop, hormati `resume_enabled` di Settings.
 - **Gate M2 formal** ada di akhir Task 14 (Step 5): uji perangkat MP4/MKV/AVI, HDR10, AC3/DTS, subtitle SRT/ASS, pilih track, gesture, speed, resume, rotasi.
 
-### 4.3 Task 15 — Foreground service, MediaSession, PiP (belum dimulai)
+### 4.3 Task 15 — Foreground service, MediaSession, PiP (SELESAI, menunggu gate M3)
+
+Sudah dibuat di `07bd064` + `9eb0904`:
+
+- `playback/PlaybackService.kt` — foreground service `mediaPlayback`, MediaSessionCompat,
+  AudioFocus (AUDIOFOCUS_GAIN, pause saat loss), PARTIAL_WAKE_LOCK saat playing,
+  notifikasi MediaStyle (mundur 10 s, play/pause, maju 10 s, hapus = berhenti).
+- `playback/PlaybackNotification.kt` — channel `playback` + builder notifikasi; aksi memakai
+  PendingIntent ke service sendiri (bukan MediaButtonReceiver).
+- `playback/PlaybackSession.kt` — jembatan perintah/state antara layar pemutar dan service;
+  logika playback tetap di `PlayerViewModel`.
+- `playback/PipState.kt` + `MainActivity.onPictureInPictureModeChanged` — status PiP.
+- Tombol PiP di kontrol (rasio 16:9); kontrol/gesture disembunyikan saat PiP.
+- Audio latar: saat activity pause (layar mati/home) core memanggil `Player.set_audio_only(true)`
+  (`vo=null`); saat surface baru datang pemutar attach ulang dan lanjut di posisi terakhir.
+- Izin baru: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`,
+  `WAKE_LOCK`. Tetap **tanpa** `INTERNET`.
+
+Checklist gate M3: notifikasi muncul saat putar; tombol notifikasi berfungsi; audio lanjut saat
+layar mati/home; kembali dari background video lanjut; PiP lewat tombol, kontrol tersembunyi,
+kembali dari PiP video tetap; izin notifikasi diminta sekali.
+
+### 4.3b Task 15 — rencana awal (referensi)
 
 - `PlaybackService` (foreground `mediaPlayback`), `MediaSessionCompat`, notifikasi MediaStyle, audio focus, headset/media button, PiP, background audio.
 - Izin baru: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `WAKE_LOCK`. **Jangan** menambah `INTERNET`.
