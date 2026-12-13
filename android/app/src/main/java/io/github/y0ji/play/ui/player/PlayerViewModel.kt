@@ -46,6 +46,7 @@ class PlayerViewModel(
     }
 
     private var player: Player? = null
+    private var speedBeforeBoost: Float? = null
     @Volatile
     private var surfaceGeneration = 0
     private var attachedGeneration = -1
@@ -122,10 +123,29 @@ class PlayerViewModel(
         }
     }
 
+    fun setSpeed(speed: Float) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { player?.setSpeed(speed.toDouble()) }.onFailure { report(it) }
+        }
+    }
+
+    fun beginSpeedBoost() {
+        if (speedBeforeBoost != null) return
+        speedBeforeBoost = (_state.value?.speed ?: 1.0).toFloat()
+        setSpeed(BOOST_SPEED)
+    }
+
+    fun endSpeedBoost() {
+        val restore = speedBeforeBoost ?: return
+        speedBeforeBoost = null
+        setSpeed(restore)
+    }
+
     fun debugLogs(): List<String> =
         runCatching { player?.debugLogs() }.getOrNull() ?: emptyList()
 
     override fun onCleared() {
+        speedBeforeBoost = null
         surfaceGeneration++
         runCatching { NativeSurfaceBridge.detach() }
         player?.stop()
@@ -135,5 +155,9 @@ class PlayerViewModel(
 
     private fun report(error: Throwable) {
         _error.value = error.message ?: error.javaClass.simpleName
+    }
+
+    private companion object {
+        const val BOOST_SPEED = 2f
     }
 }

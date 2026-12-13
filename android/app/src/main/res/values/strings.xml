@@ -26,6 +26,13 @@
     <string name="player_log_empty">Belum ada log.</string>
     <string name="player_log_copy">Salin</string>
     <string name="player_log_close">Tutup</string>
+    <string name="player_close">Tutup</string>
+    <string name="player_lock">Kunci kontrol</string>
+    <string name="player_unlock">Buka kunci</string>
+    <string name="player_rotate">Putar layar</string>
+    <string name="player_speed">Kecepatan</string>
+    <string name="player_speed_option">%1$s×</string>
+    <string name="player_percent">%1$d%%</string>
     <string name="no_results">Tidak ada hasil untuk “%1$s”.</string>
     <string name="permission_title">Akses penyimpanan</string>
     <string name="permission_body">Play memerlukan akses ke semua file untuk memindai video dan audio di perangkat Anda. Aplikasi tidak meminta akses internet dan tidak mengirim data ke mana pun.</string>

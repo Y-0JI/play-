@@ -1,21 +1,22 @@
 package io.github.y0ji.play.ui.player
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.media.AudioManager
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,13 +24,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,18 +39,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.y0ji.play.R
 import io.github.y0ji.play.util.formatDuration
+import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun PlayerScreen(
@@ -60,19 +63,78 @@ fun PlayerScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val view = LocalView.current
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
+    val activity = remember(context) { context.findActivity() }
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var locked by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var dragPosition by remember { mutableLongStateOf(0L) }
     var pendingSeek by remember { mutableStateOf<Long?>(null) }
     var showLogs by remember { mutableStateOf(false) }
+    var showSpeed by remember { mutableStateOf(false) }
     var logs by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    var brightness by remember {
+        mutableFloatStateOf(
+            (activity?.window?.attributes?.screenBrightness ?: -1f).takeIf { it >= 0f } ?: 0.5f
+        )
+    }
+    var volume by remember { mutableFloatStateOf(readVolume(audioManager)) }
+
+    fun applyBrightness(level: Float) {
+        val clamped = level.coerceIn(0.02f, 1f)
+        brightness = clamped
+        val window = activity?.window ?: return
+        val attributes = window.attributes
+        attributes.screenBrightness = clamped
+        window.attributes = attributes
+    }
+
+    fun applyVolume(level: Float) {
+        val clamped = level.coerceIn(0f, 1f)
+        volume = clamped
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (max <= 0) return
+        val index = (clamped * max).roundToInt().coerceIn(0, max)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val duration = (state?.durationMs ?: 0L).coerceAtLeast(0L)
+        val current = pendingSeek ?: state?.positionMs ?: 0L
+        val target = (current + deltaMs).coerceIn(0L, duration)
+        pendingSeek = target
+        viewModel.seekTo(target)
+    }
+
+    fun rotateScreen() {
+        val target = activity ?: return
+        target.requestedOrientation =
+            if (target.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+    }
 
     LaunchedEffect(state?.positionMs) {
         val target = pendingSeek ?: return@LaunchedEffect
         val current = state?.positionMs ?: return@LaunchedEffect
         if (abs(current - target) < 1500L) {
             pendingSeek = null
+        }
+    }
+
+    LaunchedEffect(controlsVisible, locked, showSpeed, state?.paused) {
+        if (controlsVisible && !locked && !showSpeed && state?.paused != true) {
+            delay(4_000L)
+            controlsVisible = false
         }
     }
 
@@ -85,9 +147,7 @@ fun PlayerScreen(
         }
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize()
-    ) {
+    Box(Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
@@ -119,6 +179,29 @@ fun PlayerScreen(
             }
         )
 
+        GestureBox(
+            enabled = !locked,
+            durationMs = state?.durationMs ?: 0L,
+            positionMs = pendingSeek ?: state?.positionMs ?: 0L,
+            brightness = brightness,
+            volume = volume,
+            onTap = { controlsVisible = !controlsVisible },
+            onSeekPreview = { target -> pendingSeek = target },
+            onSeekCommit = { target ->
+                pendingSeek = target
+                viewModel.seekTo(target)
+            },
+            onBrightnessChange = { level -> applyBrightness(level) },
+            onVolumeChange = { level -> applyVolume(level) },
+            onDoubleTap = { delta ->
+                controlsVisible = true
+                seekBy(delta)
+            },
+            onBoostStart = viewModel::beginSpeedBoost,
+            onBoostEnd = viewModel::endSpeedBoost,
+            modifier = Modifier.fillMaxSize()
+        )
+
         if (state?.fileLoaded != true && error == null) {
             Column(
                 modifier = Modifier.align(Alignment.Center),
@@ -133,106 +216,106 @@ fun PlayerScreen(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.systemBars)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onBack) {
-                    Text(stringResource(R.string.back), color = Color.White)
-                }
-                Text(
-                    text = item?.title.orEmpty(),
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = {
+        if (state?.buffering == true) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(8.dp),
+                color = Color.White
+            )
+        }
+
+        val duration = state?.durationMs ?: 0L
+        val position = when {
+            dragging -> dragPosition
+            pendingSeek != null -> pendingSeek as Long
+            else -> state?.positionMs ?: 0L
+        }
+
+        if (controlsVisible && !locked) {
+            PlayerControls(
+                title = item?.title.orEmpty(),
+                state = state,
+                positionMs = position,
+                durationMs = duration,
+                error = error,
+                onBack = onBack,
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onSliderChange = { target ->
+                    dragging = true
+                    dragPosition = target
+                },
+                onSliderFinished = {
+                    dragging = false
+                    pendingSeek = dragPosition
+                    viewModel.seekTo(dragPosition)
+                },
+                onOpenSpeed = { showSpeed = true },
+                onToggleLock = {
+                    locked = true
+                    controlsVisible = false
+                },
+                onRotate = { rotateScreen() },
+                onShowLogs = {
                     logs = viewModel.debugLogs()
                     showLogs = true
-                }) {
-                    Text(stringResource(R.string.player_log), color = Color.White)
                 }
-            }
+            )
+        }
 
-            Column {
-                error?.let { message ->
-                    Text(
-                        text = stringResource(R.string.player_error, message),
-                        color = Color(0xFFFF8A80),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-                if (state?.buffering == true) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(8.dp),
-                        color = Color.White
-                    )
-                }
-
-                val duration = state?.durationMs ?: 0L
-                val max = duration.coerceAtLeast(1L)
-                val position = when {
-                    dragging -> dragPosition
-                    pendingSeek != null -> pendingSeek as Long
-                    else -> state?.positionMs ?: 0L
-                }
-                Slider(
-                    value = position.coerceIn(0L, max).toFloat(),
-                    onValueChange = {
-                        dragging = true
-                        dragPosition = it.toLong()
-                    },
-                    valueRange = 0f..max.toFloat(),
-                    onValueChangeFinished = {
-                        dragging = false
-                        pendingSeek = dragPosition
-                        viewModel.seekTo(dragPosition)
-                    }
+        if (locked) {
+            IconButton(
+                onClick = {
+                    locked = false
+                    controlsVisible = true
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(24.dp)
+            ) {
+                Icon(
+                    painter = painterResource(android.R.drawable.ic_lock_lock),
+                    contentDescription = stringResource(R.string.player_unlock),
+                    tint = Color.White
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = viewModel::togglePlayPause,
-                        enabled = state?.fileLoaded == true || duration > 0
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                if (state?.paused == true) {
-                                    android.R.drawable.ic_media_play
-                                } else {
-                                    android.R.drawable.ic_media_pause
-                                }
-                            ),
-                            contentDescription = stringResource(
-                                if (state?.paused == true) R.string.player_play else R.string.player_pause
-                            ),
-                            tint = Color.White
-                        )
-                    }
-                    Text(
-                        text = "${formatDuration(position)} / ${formatDuration(duration)}",
-                        color = Color.White
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (dragging) {
-                        Text(
-                            text = formatDuration(dragPosition),
-                            color = Color.White
-                        )
-                    }
-                }
             }
         }
+    }
+
+    if (showSpeed) {
+        AlertDialog(
+            onDismissRequest = { showSpeed = false },
+            title = { Text(stringResource(R.string.player_speed)) },
+            text = {
+                Column {
+                    val current = (state?.speed ?: 1.0).toFloat()
+                    PlayerSpeedValues.forEach { value ->
+                        val selected = abs(current - value) < 0.01f
+                        TextButton(
+                            onClick = {
+                                viewModel.setSpeed(value)
+                                showSpeed = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.player_speed_option, speedLabel(value)),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSpeed = false }) {
+                    Text(stringResource(R.string.player_close))
+                }
+            }
+        )
     }
 
     if (showLogs) {
@@ -272,4 +355,19 @@ fun PlayerScreen(
             }
         )
     }
+}
+
+private fun readVolume(audioManager: AudioManager): Float {
+    val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    if (max <= 0) return 0f
+    return audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
