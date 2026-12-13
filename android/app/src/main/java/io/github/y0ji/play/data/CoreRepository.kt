@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.y0ji.play.core.MediaItem
 import io.github.y0ji.play.core.PlayCore
 import io.github.y0ji.play.core.ScanSummary
+import io.github.y0ji.play.core.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -29,5 +30,13 @@ class CoreRepository(context: Context) {
 
     suspend fun getItem(id: String): MediaItem? = withContext(Dispatchers.IO) {
         core.getItem(id)
+    }
+
+    suspend fun settings(): Settings = withContext(Dispatchers.IO) {
+        core.settings()
+    }
+
+    suspend fun saveSettings(settings: Settings) = withContext(Dispatchers.IO) {
+        core.saveSettings(settings)
     }
 }
