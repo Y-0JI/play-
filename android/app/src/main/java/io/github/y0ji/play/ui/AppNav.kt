@@ -1,7 +1,11 @@
 package io.github.y0ji.play.ui
 
 import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -15,29 +19,43 @@ import io.github.y0ji.play.ui.player.PlayerScreen
 import io.github.y0ji.play.ui.settings.SettingsScreen
 
 @Composable
+private fun ScreenSurface(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        content()
+    }
+}
+
+@Composable
 fun AppNav() {
     val navController = rememberNavController()
     val libraryViewModel: LibraryViewModel = viewModel()
 
     NavHost(navController = navController, startDestination = "library") {
         composable("library") {
-            LibraryScreen(
-                onOpenFolder = { folder ->
-                    navController.navigate("folder/${Uri.encode(folder)}")
-                },
-                onOpenMedia = { itemId -> navController.navigate("player/$itemId") },
-                onOpenSettings = { navController.navigate("settings") },
-                viewModel = libraryViewModel
-            )
+            ScreenSurface {
+                LibraryScreen(
+                    onOpenFolder = { folder ->
+                        navController.navigate("folder/${Uri.encode(folder)}")
+                    },
+                    onOpenMedia = { itemId -> navController.navigate("player/$itemId") },
+                    onOpenSettings = { navController.navigate("settings") },
+                    viewModel = libraryViewModel
+                )
+            }
         }
         composable(
             route = "folder/{path}",
             arguments = listOf(navArgument("path") { type = NavType.StringType })
         ) {
-            FolderScreen(
-                onBack = { navController.popBackStack() },
-                onOpenMedia = { itemId -> navController.navigate("player/$itemId") }
-            )
+            ScreenSurface {
+                FolderScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenMedia = { itemId -> navController.navigate("player/$itemId") }
+                )
+            }
         }
         composable(
             route = "player/{itemId}",
@@ -46,10 +64,12 @@ fun AppNav() {
             PlayerScreen(onBack = { navController.popBackStack() })
         }
         composable("settings") {
-            SettingsScreen(
-                onBack = { navController.popBackStack() },
-                onRootsChanged = libraryViewModel::rescan
-            )
+            ScreenSurface {
+                SettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onRootsChanged = libraryViewModel::rescan
+                )
+            }
         }
     }
 }

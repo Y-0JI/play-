@@ -36,17 +36,17 @@ class MainActivity : ComponentActivity() {
             }
 
             PlayTheme(darkTheme = darkTheme) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    val context = LocalContext.current
-                    var granted by remember {
-                        mutableStateOf(StoragePermission.hasAccess(context))
-                    }
-                    if (granted) {
-                        AppNav()
-                    } else {
+                val context = LocalContext.current
+                var granted by remember {
+                    mutableStateOf(StoragePermission.hasAccess(context))
+                }
+                if (granted) {
+                    AppNav()
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
                         PermissionGate(onGranted = { granted = true })
                     }
                 }
