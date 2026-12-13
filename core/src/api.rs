@@ -1,9 +1,11 @@
 use crate::db::Db;
 use crate::domain::{MediaItem, ScanSummary};
 use crate::player::mpv_ffi::MpvLib;
+use crate::player::state::{Event, PlaybackState, PlayerListener, PlayerStateMachine, TrackInfo};
 use crate::scanner;
 use crate::settings::{self, Settings};
 use crate::subtitle::SubtitleFile;
+use parking_lot::Mutex;
 use std::sync::Arc;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -12,6 +14,54 @@ pub enum CoreError {
     Player { detail: String },
     #[error("database: {detail}")]
     Database { detail: String },
+}
+
+#[derive(uniffi::Object)]
+pub struct Player {
+    inner: Mutex<PlayerInner>,
+}
+
+struct PlayerInner {
+    machine: PlayerStateMachine,
+    listener: Option<Arc<dyn PlayerListener>>,
+}
+
+impl Player {
+    pub(crate) fn new(item_id: String) -> Self {
+        Self {
+            inner: Mutex::new(PlayerInner {
+                machine: PlayerStateMachine::new(item_id),
+                listener: None,
+            }),
+        }
+    }
+
+    pub fn apply_event(&self, event: Event) -> PlaybackState {
+        let (state, listener) = {
+            let mut inner = self.inner.lock();
+            let state = inner.machine.apply(event);
+            (state, inner.listener.clone())
+        };
+        if let Some(listener) = listener {
+            listener.on_state(state.clone());
+        }
+        state
+    }
+}
+
+#[uniffi::export]
+impl Player {
+    pub fn set_listener(&self, listener: Option<Arc<dyn PlayerListener>>) {
+        self.inner.lock().listener = listener;
+    }
+
+    pub fn state(&self) -> PlaybackState {
+        self.inner.lock().machine.state().clone()
+    }
+
+    pub fn tracks(&self) -> Vec<TrackInfo> {
+        self.inner.lock().machine.tracks()
+    }
 }
 
 #[derive(uniffi::Object)]
@@ -66,6 +116,10 @@ impl PlayCore {
     pub fn save_settings(&self, settings: Settings) -> Result<(), CoreError> {
         settings::save_settings(&self.db, &settings)
     }
+
+    pub fn player(&self, item_id: String) -> Arc<Player> {
+        Arc::new(Player::new(item_id))
+    }
 }
 
 #[uniffi::export]
@@ -83,6 +137,36 @@ mod tests {
     #[test]
     fn core_version_is_not_empty() {
         assert!(!super::core_version().is_empty());
+    }
+
+    #[test]
+    fn player_notifies_listener_of_state_changes() {
+        use crate::player::state::{Event, PlaybackState, PlayerListener};
+        use parking_lot::Mutex as ParkingMutex;
+        use std::sync::Arc;
+
+        struct Recorder {
+            states: ParkingMutex<Vec<PlaybackState>>,
+        }
+
+        impl PlayerListener for Recorder {
+            fn on_state(&self, state: PlaybackState) {
+                self.states.lock().push(state);
+            }
+        }
+
+        let player = super::Player::new("id1".into());
+        let recorder = Arc::new(Recorder {
+            states: ParkingMutex::new(Vec::new()),
+        });
+        player.set_listener(Some(recorder.clone()));
+        player.apply_event(Event::Duration(12.5));
+
+        let states = recorder.states.lock();
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].duration_ms, 12_500);
+        drop(states);
+        assert_eq!(player.state().duration_ms, 12_500);
     }
 
     #[test]
