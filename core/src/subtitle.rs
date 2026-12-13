@@ -94,8 +94,9 @@ mod tests {
         let subs = super::find_subtitles(dir.path().join("Movie.mkv").to_str().unwrap());
         assert_eq!(subs.len(), 2);
         assert!(subs.iter().any(|s| s.lang == "id"));
-        assert!(subs
-            .iter()
-            .any(|s| s.lang == "en" && s.title.contains("forced")));
+        assert!(
+            subs.iter()
+                .any(|s| s.lang == "en" && s.title.contains("forced"))
+        );
     }
 }

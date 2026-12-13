@@ -1,5 +1,5 @@
 use crate::db::Db;
-use crate::domain::ScanSummary;
+use crate::domain::{MediaItem, ScanSummary};
 use crate::player::mpv_ffi::MpvLib;
 use crate::scanner;
 use crate::subtitle::SubtitleFile;
@@ -41,6 +41,22 @@ impl PlayCore {
             skipped: outcome.skipped,
         })
     }
+
+    pub fn list_recent(&self, limit: u32) -> Result<Vec<MediaItem>, CoreError> {
+        self.db.list_recent(limit)
+    }
+
+    pub fn list_folder(&self, folder: String) -> Result<Vec<MediaItem>, CoreError> {
+        self.db.list_folder(&folder)
+    }
+
+    pub fn search(&self, query: String) -> Result<Vec<MediaItem>, CoreError> {
+        self.db.search(&query)
+    }
+
+    pub fn get_item(&self, id: String) -> Result<Option<MediaItem>, CoreError> {
+        self.db.get_item(&id)
+    }
 }
 
 #[uniffi::export]
@@ -58,5 +74,27 @@ mod tests {
     #[test]
     fn core_version_is_not_empty() {
         assert!(!super::core_version().is_empty());
+    }
+
+    #[test]
+    fn scans_and_lists_media() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("film.mp4"), b"").unwrap();
+        let db_path = dir.path().join("play.db");
+        let core = super::PlayCore::new(db_path.to_string_lossy().into_owned()).expect("open core");
+        let roots = vec![dir.path().to_string_lossy().into_owned()];
+        let summary = core.scan_roots(roots).expect("scan");
+        assert_eq!(summary.added, 1);
+
+        let items = core.list_recent(10).expect("recent");
+        assert_eq!(items.len(), 1);
+        let folder = items[0].folder.clone();
+        assert_eq!(core.list_folder(folder).expect("folder").len(), 1);
+        assert_eq!(core.search("film".into()).expect("search").len(), 1);
+        assert!(
+            core.get_item(items[0].id.clone())
+                .expect("get_item")
+                .is_some()
+        );
     }
 }

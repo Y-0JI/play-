@@ -1,0 +1,233 @@
+package io.github.y0ji.play.ui.library
+
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.y0ji.play.R
+import io.github.y0ji.play.core.MediaItem
+import io.github.y0ji.play.util.folderLabel
+
+@Composable
+fun LibraryScreen(
+    onOpenFolder: (String) -> Unit,
+    viewModel: LibraryViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val items by viewModel.items.collectAsStateWithLifecycle()
+    val recent by viewModel.recent.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val scanning by viewModel.scanning.collectAsStateWithLifecycle()
+    val lastScan by viewModel.lastScan.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(lastScan) {
+        lastScan?.let { summary ->
+            Toast.makeText(
+                context,
+                context.getString(
+                    R.string.scan_result,
+                    summary.added.toInt(),
+                    summary.updated.toInt(),
+                    summary.skipped.toInt()
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+            viewModel.consumeLastScan()
+        }
+    }
+    LaunchedEffect(error) {
+        error?.let { message ->
+            Toast.makeText(
+                context,
+                context.getString(R.string.scan_failed, message),
+                Toast.LENGTH_LONG
+            ).show()
+            viewModel.consumeError()
+        }
+    }
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = viewModel::scan, enabled = !scanning) {
+                Text(stringResource(if (scanning) R.string.scanning else R.string.scan))
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = viewModel::search,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            singleLine = true
+        )
+        if (scanning) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        TabRow(selectedTabIndex = tab) {
+            val titles = listOf(R.string.tab_videos, R.string.tab_folders, R.string.tab_recent)
+            titles.forEachIndexed { index, title ->
+                Tab(
+                    selected = tab == index,
+                    onClick = { tab = index },
+                    text = { Text(stringResource(title)) }
+                )
+            }
+        }
+
+        val searching = query.isNotBlank()
+        val shown = when {
+            searching -> searchResults
+            tab == 2 -> recent
+            else -> items
+        }
+        when {
+            !searching && tab == 1 && folders.isNotEmpty() -> FolderList(
+                folders = folders,
+                onOpenFolder = onOpenFolder
+            )
+
+            shown.isEmpty() -> EmptyState(
+                searching = searching,
+                query = query,
+                scanning = scanning,
+                onScan = viewModel::scan
+            )
+
+            else -> MediaGrid(shown) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.player_coming_soon),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderList(folders: List<String>, onOpenFolder: (String) -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        items(folders, key = { it }) { folder ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenFolder(folder) }
+                    .padding(vertical = 10.dp)
+            ) {
+                Text(
+                    text = folderLabel(folder),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = folder,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaGrid(items: List<MediaItem>, onClick: (MediaItem) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 160.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        gridItems(items, key = { it.id }) { item ->
+            MediaCard(item) { onClick(item) }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(
+    searching: Boolean,
+    query: String,
+    scanning: Boolean,
+    onScan: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = if (searching) {
+                stringResource(R.string.no_results, query)
+            } else {
+                stringResource(R.string.empty_library)
+            },
+            style = MaterialTheme.typography.bodyLarge
+        )
+        if (!searching) {
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onScan, enabled = !scanning) {
+                Text(stringResource(R.string.scan))
+            }
+        }
+    }
+}

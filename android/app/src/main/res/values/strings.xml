@@ -5,4 +5,17 @@
     <string name="core_version">Core: %1$s</string>
     <string name="mpv_api">libmpv API: %1$s</string>
     <string name="mpv_unavailable">libmpv API: tidak tersedia</string>
+    <string name="scan">Pindai</string>
+    <string name="scanning">Memindai…</string>
+    <string name="search_hint">Cari judul atau folder</string>
+    <string name="tab_videos">Video</string>
+    <string name="tab_folders">Folder</string>
+    <string name="tab_recent">Terbaru</string>
+    <string name="empty_library">Belum ada media. Tekan Pindai untuk memindai penyimpanan.</string>
+    <string name="scan_result">Pemindaian selesai: %1$d baru, %2$d diperbarui, %3$d dilewati</string>
+    <string name="scan_failed">Pemindaian gagal: %1$s</string>
+    <string name="folder_empty">Tidak ada media di folder ini.</string>
+    <string name="back">Kembali</string>
+    <string name="player_coming_soon">Pemutar akan tersedia di tahap berikutnya.</string>
+    <string name="no_results">Tidak ada hasil untuk “%1$s”.</string>
 </resources>

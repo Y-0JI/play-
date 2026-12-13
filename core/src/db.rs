@@ -1,7 +1,7 @@
 use crate::api::CoreError;
 use crate::domain::{MediaItem, PlaybackSnapshot};
 use parking_lot::Mutex;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -33,7 +33,8 @@ ON CONFLICT(id) DO UPDATE SET
   added_at = excluded.added_at
 "#;
 
-const MEDIA_COLUMNS: &str = "id, path, title, folder, duration_ms, size_bytes, mime, width, height, added_at";
+const MEDIA_COLUMNS: &str =
+    "id, path, title, folder, duration_ms, size_bytes, mime, width, height, added_at";
 
 fn db_err(e: rusqlite::Error) -> CoreError {
     CoreError::Database {

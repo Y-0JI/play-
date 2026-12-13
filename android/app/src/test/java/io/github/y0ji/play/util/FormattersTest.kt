@@ -15,4 +15,10 @@ class FormattersTest {
     fun formatsSize() {
         assertEquals("1,5 GB", formatSize(1_610_612_736))
     }
+
+    @Test
+    fun formatsFolderLabel() {
+        assertEquals("Film", folderLabel("/storage/emulated/0/Film"))
+        assertEquals("/", folderLabel("/"))
+    }
 }
