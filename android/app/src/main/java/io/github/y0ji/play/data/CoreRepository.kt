@@ -12,6 +12,7 @@ import java.io.File
 
 class CoreRepository(context: Context) {
     private val core = PlayCore(File(context.filesDir, "play.db").absolutePath)
+    private val artworkDir = File(context.cacheDir, "artwork").absolutePath
 
     suspend fun scan(roots: List<String>): ScanSummary = withContext(Dispatchers.IO) {
         core.scanRoots(roots)
@@ -31,6 +32,10 @@ class CoreRepository(context: Context) {
 
     suspend fun getItem(id: String): MediaItem? = withContext(Dispatchers.IO) {
         core.getItem(id)
+    }
+
+    suspend fun coverArt(path: String): String? = withContext(Dispatchers.IO) {
+        core.coverArt(path, artworkDir)
     }
 
     fun player(itemId: String): Player = core.player(itemId)

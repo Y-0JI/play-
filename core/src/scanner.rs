@@ -107,7 +107,7 @@ fn item_from_path(path: &Path, ext: &str) -> Result<MediaItem, std::io::Error> {
     })
 }
 
-fn id_for_path(path: &Path) -> String {
+pub(crate) fn id_for_path(path: &Path) -> String {
     let digest = Sha256::digest(path.to_string_lossy().as_bytes());
     let mut hex = String::with_capacity(digest.len() * 2);
     for byte in digest {

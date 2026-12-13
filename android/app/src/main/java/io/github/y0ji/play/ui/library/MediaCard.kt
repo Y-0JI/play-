@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -20,6 +19,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.video.preferVideoFrameEmbeddedThumbnailKey
 import coil3.video.videoFramePercent
+import io.github.y0ji.play.PlayApp
+import io.github.y0ji.play.R
 import io.github.y0ji.play.core.MediaItem
 import io.github.y0ji.play.util.formatDuration
 import io.github.y0ji.play.util.formatSize
@@ -62,15 +65,34 @@ fun MediaGrid(
 fun MediaCard(item: MediaItem, onClick: () -> Unit) {
     Column(modifier = Modifier.clickable(onClick = onClick)) {
         val context = LocalContext.current
-        val request = remember(item.path, context) {
-            ImageRequest.Builder(context)
-                .data(File(item.path))
-                // Frame 0 is often a black intro; 10% gives a representative
-                // thumbnail. Embedded thumbnails are used when available.
-                .videoFramePercent(0.1)
-                .preferVideoFrameEmbeddedThumbnailKey(true)
-                .crossfade(true)
-                .build()
+        val isAudio = item.mime.startsWith("audio/")
+        val repository = remember(context) { (context.applicationContext as PlayApp).repository }
+        // Audio keeps its artwork as an embedded picture, not as a video
+        // frame, so decode a frame only for video items.
+        val coverArt by produceState<String?>(null, item.path, isAudio) {
+            value = if (isAudio) {
+                runCatching { repository.coverArt(item.path) }.getOrNull()
+            } else {
+                null
+            }
+        }
+        val request = remember(item.path, item.mime, coverArt) {
+            when {
+                isAudio && coverArt == null -> null
+                isAudio -> ImageRequest.Builder(context)
+                    .data(File(coverArt.orEmpty()))
+                    .crossfade(true)
+                    .build()
+
+                else -> ImageRequest.Builder(context)
+                    .data(File(item.path))
+                    // Frame 0 is often a black intro; 10% gives a representative
+                    // thumbnail. Embedded thumbnails are used when available.
+                    .videoFramePercent(0.1)
+                    .preferVideoFrameEmbeddedThumbnailKey(true)
+                    .crossfade(true)
+                    .build()
+            }
         }
         Box(
             modifier = Modifier
@@ -81,7 +103,9 @@ fun MediaCard(item: MediaItem, onClick: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                painter = painterResource(android.R.drawable.ic_media_play),
+                painter = painterResource(
+                    if (isAudio) R.drawable.ic_audio else android.R.drawable.ic_media_play
+                ),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )

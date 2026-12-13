@@ -7,6 +7,7 @@ use crate::settings::{self, Settings};
 use crate::subtitle::SubtitleFile;
 use parking_lot::Mutex;
 use std::collections::VecDeque;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{JoinHandle, ThreadId};
@@ -476,6 +477,12 @@ impl PlayCore {
 
     pub fn get_item(&self, id: String) -> Result<Option<MediaItem>, CoreError> {
         self.db.get_item(&id)
+    }
+
+    /// Embedded cover art for audio files, cached under `cache_dir`.
+    pub fn cover_art(&self, path: String, cache_dir: String) -> Option<String> {
+        crate::metadata::cover_art(Path::new(&path), Path::new(&cache_dir))
+            .map(|cover| cover.to_string_lossy().into_owned())
     }
 
     pub fn settings(&self) -> Result<Settings, CoreError> {
