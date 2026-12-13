@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS media(
 CREATE TABLE IF NOT EXISTS history(
   item_id TEXT PRIMARY KEY, position_ms INTEGER NOT NULL,
   duration_ms INTEGER NOT NULL, last_played_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(
+  key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS media_folder_idx ON media(folder);
 "#;
 
@@ -156,6 +158,28 @@ impl Db {
             &format!("SELECT {MEDIA_COLUMNS} FROM media WHERE id = ?1"),
             params![id],
             row_to_item,
+        )
+        .optional()
+        .map_err(db_err)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), CoreError> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) \
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>, CoreError> {
+        let conn = self.conn.lock();
+        conn.query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
         )
         .optional()
         .map_err(db_err)

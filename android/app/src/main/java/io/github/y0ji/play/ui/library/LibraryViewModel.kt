@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.y0ji.play.PlayApp
 import io.github.y0ji.play.core.MediaItem
 import io.github.y0ji.play.core.ScanSummary
+import io.github.y0ji.play.permissions.Roots
 import io.github.y0ji.play.permissions.StoragePermission
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,12 +40,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private var extraRoots: List<String> = emptyList()
+
     init {
         viewModelScope.launch {
             reload()
             val application = getApplication<Application>()
             if (_items.value.isEmpty() && StoragePermission.hasAccess(application)) {
-                scan(StoragePermission.storageRoots(application))
+                scan()
             }
         }
     }
@@ -53,8 +56,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { reload() }
     }
 
-    fun scan(roots: List<String>) {
+    fun rescan() {
+        viewModelScope.launch {
+            reload()
+            scan()
+        }
+    }
+
+    fun scan() {
         if (_scanning.value) return
+        val application = getApplication<Application>()
+        val roots = Roots.dedupe(StoragePermission.storageRoots(application) + extraRoots)
         viewModelScope.launch {
             _scanning.value = true
             _error.value = null
@@ -91,6 +103,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun reload() {
+        extraRoots = runCatching { repository.settings().extraRoots }.getOrDefault(extraRoots)
         val all = runCatching { repository.listRecent(10_000) }.getOrElse {
             _error.value = it.message ?: it.javaClass.simpleName
             emptyList()

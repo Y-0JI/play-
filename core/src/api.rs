@@ -2,6 +2,7 @@ use crate::db::Db;
 use crate::domain::{MediaItem, ScanSummary};
 use crate::player::mpv_ffi::MpvLib;
 use crate::scanner;
+use crate::settings::{self, Settings};
 use crate::subtitle::SubtitleFile;
 use std::sync::Arc;
 
@@ -56,6 +57,14 @@ impl PlayCore {
 
     pub fn get_item(&self, id: String) -> Result<Option<MediaItem>, CoreError> {
         self.db.get_item(&id)
+    }
+
+    pub fn settings(&self) -> Result<Settings, CoreError> {
+        settings::load_settings(&self.db)
+    }
+
+    pub fn save_settings(&self, settings: Settings) -> Result<(), CoreError> {
+        settings::save_settings(&self.db, &settings)
     }
 }
 
