@@ -3,6 +3,7 @@ package io.github.y0ji.play.data
 import android.content.Context
 import io.github.y0ji.play.core.MediaItem
 import io.github.y0ji.play.core.PlayCore
+import io.github.y0ji.play.core.Player
 import io.github.y0ji.play.core.ScanSummary
 import io.github.y0ji.play.core.Settings
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,8 @@ class CoreRepository(context: Context) {
     suspend fun getItem(id: String): MediaItem? = withContext(Dispatchers.IO) {
         core.getItem(id)
     }
+
+    fun player(itemId: String): Player = core.player(itemId)
 
     suspend fun settings(): Settings = withContext(Dispatchers.IO) {
         core.settings()
