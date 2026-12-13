@@ -5,3 +5,4 @@ pub mod domain;
 pub mod metadata;
 pub mod player;
 pub mod scanner;
+pub mod subtitle;

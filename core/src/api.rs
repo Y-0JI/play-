@@ -2,6 +2,7 @@ use crate::db::Db;
 use crate::domain::ScanSummary;
 use crate::player::mpv_ffi::MpvLib;
 use crate::scanner;
+use crate::subtitle::SubtitleFile;
 use std::sync::Arc;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -45,6 +46,11 @@ impl PlayCore {
 #[uniffi::export]
 pub fn core_version() -> String {
     format!("{}-{}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"))
+}
+
+#[uniffi::export]
+pub fn find_subtitles(video_path: String) -> Vec<SubtitleFile> {
+    crate::subtitle::find_subtitles(&video_path)
 }
 
 #[cfg(test)]
