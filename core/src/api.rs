@@ -1,4 +1,7 @@
+use crate::db::Db;
+use crate::domain::ScanSummary;
 use crate::player::mpv_ffi::MpvLib;
+use crate::scanner;
 use std::sync::Arc;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -9,19 +12,33 @@ pub enum CoreError {
     Database { detail: String },
 }
 
-#[derive(Debug, Default, uniffi::Object)]
-pub struct PlayCore;
+#[derive(uniffi::Object)]
+pub struct PlayCore {
+    db: Db,
+}
 
 #[uniffi::export]
 impl PlayCore {
     #[uniffi::constructor]
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self)
+    pub fn new(db_path: String) -> Result<Arc<Self>, CoreError> {
+        let db = Db::open(db_path)?;
+        Ok(Arc::new(Self { db }))
     }
 
     pub fn mpv_api_version(&self) -> Result<u32, CoreError> {
         let lib = MpvLib::load()?;
         Ok(lib.api_version())
+    }
+
+    pub fn scan_roots(&self, roots: Vec<String>) -> Result<ScanSummary, CoreError> {
+        let outcome = scanner::scan(&roots);
+        let (added, updated) = self.db.upsert_batch(&outcome.items)?;
+        Ok(ScanSummary {
+            scanned: outcome.items.len() as u32 + outcome.skipped,
+            added,
+            updated,
+            skipped: outcome.skipped,
+        })
     }
 }
 
