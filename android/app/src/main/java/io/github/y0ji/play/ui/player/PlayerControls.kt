@@ -72,14 +72,14 @@ fun PlayerControls(
             }
             IconButton(onClick = onToggleLock) {
                 Icon(
-                    painter = painterResource(android.R.drawable.ic_lock_lock),
+                    painter = painterResource(R.drawable.ic_lock),
                     contentDescription = stringResource(R.string.player_lock),
                     tint = Color.White
                 )
             }
             IconButton(onClick = onRotate) {
                 Icon(
-                    painter = painterResource(android.R.drawable.ic_menu_rotate),
+                    painter = painterResource(R.drawable.ic_rotate),
                     contentDescription = stringResource(R.string.player_rotate),
                     tint = Color.White
                 )
@@ -109,9 +109,9 @@ fun PlayerControls(
                     Icon(
                         painter = painterResource(
                             if (state?.paused == true) {
-                                android.R.drawable.ic_media_play
+                                R.drawable.ic_play
                             } else {
-                                android.R.drawable.ic_media_pause
+                                R.drawable.ic_pause
                             }
                         ),
                         contentDescription = stringResource(

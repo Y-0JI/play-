@@ -104,7 +104,7 @@ fun MediaCard(item: MediaItem, onClick: () -> Unit) {
         ) {
             Icon(
                 painter = painterResource(
-                    if (isAudio) R.drawable.ic_audio else android.R.drawable.ic_media_play
+                    if (isAudio) R.drawable.ic_audio else R.drawable.ic_play
                 ),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant

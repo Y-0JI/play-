@@ -279,7 +279,7 @@ fun PlayerScreen(
                     .padding(24.dp)
             ) {
                 Icon(
-                    painter = painterResource(android.R.drawable.ic_lock_lock),
+                    painter = painterResource(R.drawable.ic_unlock),
                     contentDescription = stringResource(R.string.player_unlock),
                     tint = Color.White
                 )
