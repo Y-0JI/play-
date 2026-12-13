@@ -5,6 +5,8 @@ use std::sync::Arc;
 pub enum CoreError {
     #[error("player: {detail}")]
     Player { detail: String },
+    #[error("database: {detail}")]
+    Database { detail: String },
 }
 
 #[derive(Debug, Default, uniffi::Object)]
