@@ -27,16 +27,17 @@ Baca dokumen ini sampai habis sebelum menyentuh kode. Urutan bacaan yang disaran
 
 | Item | Status |
 |---|---|
-| HEAD | `9132b53` |
-| CI terakhir | run `49498236671` — **success** |
-| APK terakhir | `play-debug-m5e.apk` (128 MB, sudah dipasang di tablet 2026-12-15 15:56) |
-| SHA-256 | `71c5555356ae83ae387a9880459fe41172b62a8fee1a3feca64e2e70df8b6589` |
-| Task selesai | Task 1–15 |
-| Task berikutnya | Task 16 (belum boleh dimulai sampai pengguna memberi izin) |
+| HEAD | `586ee9e` |
+| CI terakhir | run `49503711248` — **success** |
+| APK terakhir | `play-debug-m6.apk` (128 MB, sudah dipasang di tablet 2026-12-15 16:18; juga rilis `v0.1.0`) |
+| SHA-256 | `244d35fc1bb2ef5d299362da3b2a41ea6dcef66369151beb8a1c9dee8d9cbcc0` |
+| Task selesai | Task 1–16 |
+| Task berikutnya | menunggu checklist v1 (gate M4) dari pengguna |
 | Gate M0 | PASS |
 | Gate M1 | PASS |
 | Gate M2 | PASS (pengguna: subtitle, track, resume normal) |
-| Gate M3 | uji `m5d`: masih hitam + ikon app ±1 detik; perbaikan TextureView di `9132b53` menunggu uji `m5e` (lihat §4.3) |
+| Gate M3 | PASS (pengguna: `m5d` normal; transisi PiP hitam ±1 detik diterima). `m5e` (TextureView) banyak bug → di-revert di `0834936` |
+| Gate M4 | Task 16 selesai (`586ee9e`, rilis `v0.1.0`); checklist `docs/testing/v1-checklist.md` menunggu uji pengguna |
 
 Hasil uji `play-debug-m4.apk` (Task 14): track audio/subtitle, resume dan gesture normal,
 tetapi **subtitle tidak muncul**. Dua penyebab ditemukan dan diperbaiki di `36f9f5c`
@@ -163,15 +164,25 @@ SurfaceTexture). TextureView ikut hierarki view biasa, jadi ikut animasi PiP dan
 PiP tidak lagi kosong. Snapshot PixelCopy dihapus; sourceRectHint dan seamless resize tetap.
 Catatan: TextureView menyalin frame lewat GPU (SDR); performa/HDR perlu dicek ulang.
 
+Hasil uji `m5e` (pengguna): TextureView menimbulkan banyak bug. Di-revert di `0834936`
+(kembali ke kode `m5d`/`820a9da`, SurfaceView + snapshot PixelCopy). Pengguna menerima
+transisi PiP hitam ±1 detik sebagai perilaku v1. Gate M3 ditutup PASS.
+
 ### 4.3b Task 15 — rencana awal (referensi)
 
 - `PlaybackService` (foreground `mediaPlayback`), `MediaSessionCompat`, notifikasi MediaStyle, audio focus, headset/media button, PiP, background audio.
 - Izin baru: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `WAKE_LOCK`. **Jangan** menambah `INTERNET`.
 - Ini **gate M3** (uji perangkat).
 
-### 4.4 Task 16 — Polish, ikon, lisensi, rilis v1 (belum dimulai)
+### 4.4 Task 16 — Polish, ikon, lisensi, rilis v1 (SELESAI, menunggu gate M4)
 
-- Ikon adaptif (segitiga play buatan sendiri, tanpa aset/merek MX), layar About + lisensi (mpv, FFmpeg, libass, UniFFI, Coil), checklist `docs/testing/v1-checklist.md`, workflow rilis tag `v*`, README final.
+Dikerjakan di `586ee9e`:
+
+- Ikon adaptif `mipmap-anydpi-v26/ic_launcher.xml` + vector segitiga play (`ic_launcher_foreground.xml`, background `#1B1B1F`); manifest memakai `@mipmap/ic_launcher`.
+- `ui/about/AboutScreen.kt` + route `about`: nama/versi, core, "Tanpa iklan. Tanpa internet.", lisensi GPL-3.0, daftar lisensi + tautan sumber (mpv, FFmpeg, libass, UniFFI, Coil). Pengaturan punya baris **Tentang**.
+- Workflow `.github/workflows/android.yml`: trigger tag `v*`, izin `contents: write`, input `workflow_dispatch.release`, langkah rename `play-v<versi>.apk` + upload GitHub Release (tag push = rilis biasa; dispatch = draft).
+- `docs/testing/v1-checklist.md` dan README final (fitur, izin, unduh artifact, build, lisensi, kewajiban GPL, rilis).
+- Rilis `v0.1.0` dibuat dari tag `v0.1.0`.
 - Ini **gate M4**; v1 selesai setelah pengguna menyatakan checklist lulus.
 
 ### 4.5 Item gate M2 yang belum terverifikasi
