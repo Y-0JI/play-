@@ -27,16 +27,16 @@ Baca dokumen ini sampai habis sebelum menyentuh kode. Urutan bacaan yang disaran
 
 | Item | Status |
 |---|---|
-| HEAD | `d1a9820` |
-| CI terakhir | run `49491076220` — **success** |
-| APK terakhir | `play-debug-m5b.apk` (128 MB, sudah dipasang di tablet 2026-12-15 14:59) |
-| SHA-256 | `1329411fb89aae352d8e8671a0fcdc08a39dc709124c75fbd01075777352f4d9` |
+| HEAD | `11cbf23` |
+| CI terakhir | run `49494273546` — **success** |
+| APK terakhir | `play-debug-m5c.apk` (128 MB, sudah dipasang di tablet 2026-12-15 15:13) |
+| SHA-256 | `37bf74275720f9bbc8692726980b110d4cab3faac2988af899d5c6d87b8b6395` |
 | Task selesai | Task 1–15 |
 | Task berikutnya | Task 16 (belum boleh dimulai sampai pengguna memberi izin) |
 | Gate M0 | PASS |
 | Gate M1 | PASS |
 | Gate M2 | PASS (pengguna: subtitle, track, resume normal) |
-| Gate M3 | uji `m5`: 1–3 OK, PiP OK; perbaikan PiP layar mati + seek menunggu uji `m5b` (lihat §4.3) |
+| Gate M3 | uji `m5b`: poin 1–2 OK; sisa temuan: transisi ke PiP masih hitam sesaat; perbaikan di `11cbf23` menunggu uji `m5c` (lihat §4.3) |
 
 Hasil uji `play-debug-m4.apk` (Task 14): track audio/subtitle, resume dan gesture normal,
 tetapi **subtitle tidak muncul**. Dua penyebab ditemukan dan diperbaiki di `36f9f5c`
@@ -142,6 +142,11 @@ terasa jeda. Perbaikan di `d1a9820` (build `m5b`, run `49491076220`):
 2. `Player.seek` memakai `absolute+keyframes` agar lompatan waktu cepat tanpa jeda decode;
    `pendingSeek` di UI dilepas saat posisi sudah bergerak menuju target (keyframe bisa jatuh
    sebelum target persis).
+
+Hasil uji `m5b` (pengguna): poin 1–2 OK. Sisa temuan: saat transisi ke PiP layar PiP hitam
+sesaat. Perbaikan di `11cbf23` (build `m5c`, run `49494273546`): parameter PiP kini membawa
+`setSourceRectHint` (batas SurfaceView di jendela) dan `setSeamlessResizeEnabled(true)`
+(API 31+) agar animasi PiP memakai isi video, bukan kotak hitam generik.
 
 ### 4.3b Task 15 — rencana awal (referensi)
 
