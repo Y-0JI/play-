@@ -9,15 +9,20 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Rational
+import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -93,6 +100,7 @@ fun PlayerScreen(
     val inPip = PipState.inPictureInPicture
 
     var surfaceView by remember { mutableStateOf<SurfaceView?>(null) }
+    var pipSnapshot by remember { mutableStateOf<Bitmap?>(null) }
     var controlsVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
@@ -149,7 +157,7 @@ fun PlayerScreen(
         viewModel.seekTo(target)
     }
 
-    fun enterPipMode() {
+    fun enterPipNow() {
         val target = activity ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         runCatching {
@@ -171,7 +179,36 @@ fun PlayerScreen(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 params.setSeamlessResizeEnabled(true)
             }
-            target.enterPictureInPictureMode(params.build())
+            val entered = target.enterPictureInPictureMode(params.build())
+            if (!entered) pipSnapshot = null
+        }.onFailure { pipSnapshot = null }
+    }
+
+    fun enterPipMode() {
+        val surface = surfaceView
+        if (surface == null || surface.width <= 0 || surface.height <= 0) {
+            enterPipNow()
+            return
+        }
+        // SurfaceView lives in its own layer, which the system PiP animation
+        // does not include. Show a still frame in the window layer first so the
+        // PiP window shows the video instead of black with the app icon.
+        controlsVisible = false
+        val snapshot = Bitmap.createBitmap(surface.width, surface.height, Bitmap.Config.ARGB_8888)
+        val handler = Handler(Looper.getMainLooper())
+        runCatching {
+            PixelCopy.request(surface, snapshot, { result ->
+                if (result == PixelCopy.SUCCESS) {
+                    pipSnapshot = snapshot
+                    surface.postDelayed({ enterPipNow() }, 60L)
+                } else {
+                    snapshot.recycle()
+                    enterPipNow()
+                }
+            }, handler)
+        }.onFailure {
+            snapshot.recycle()
+            enterPipNow()
         }
     }
 
@@ -230,6 +267,12 @@ fun PlayerScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onActivityStarted() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onActivityResumed() }
     LaunchedEffect(inPip) { viewModel.onPipChanged(inPip) }
+    LaunchedEffect(pipSnapshot, inPip) {
+        if (pipSnapshot != null) {
+            delay(if (inPip) 500L else 1_500L)
+            pipSnapshot = null
+        }
+    }
 
     BackHandler(onBack = onBack)
     DisposableEffect(Unit) {
@@ -274,6 +317,15 @@ fun PlayerScreen(
                 }
             }
         )
+
+        pipSnapshot?.let { snapshot ->
+            Image(
+                bitmap = snapshot.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         GestureBox(
             enabled = !locked && !inPip,
