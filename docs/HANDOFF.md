@@ -27,16 +27,16 @@ Baca dokumen ini sampai habis sebelum menyentuh kode. Urutan bacaan yang disaran
 
 | Item | Status |
 |---|---|
-| HEAD | `9eb0904` |
-| CI terakhir | run `49126317090` — **success** |
-| APK terakhir | `play-debug-m5.apk` (128 MB, sudah dipasang di tablet 22:32) |
-| SHA-256 | `ee12f9900effb37395f5b11db8f94b72b4c1e922cf04f75044324c7d43dd0cf3` |
+| HEAD | `d1a9820` |
+| CI terakhir | run `49491076220` — **success** |
+| APK terakhir | `play-debug-m5b.apk` (128 MB, menunggu dipasang; tablet belum terhubung) |
+| SHA-256 | `1329411fb89aae352d8e8671a0fcdc08a39dc709124c75fbd01075777352f4d9` |
 | Task selesai | Task 1–15 |
 | Task berikutnya | Task 16 (belum boleh dimulai sampai pengguna memberi izin) |
 | Gate M0 | PASS |
 | Gate M1 | PASS |
 | Gate M2 | PASS (pengguna: subtitle, track, resume normal) |
-| Gate M3 | menunggu uji `play-debug-m5.apk` (lihat §4.3) |
+| Gate M3 | uji `m5`: 1–3 OK, PiP OK; perbaikan PiP layar mati + seek menunggu uji `m5b` (lihat §4.3) |
 
 Hasil uji `play-debug-m4.apk` (Task 14): track audio/subtitle, resume dan gesture normal,
 tetapi **subtitle tidak muncul**. Dua penyebab ditemukan dan diperbaiki di `36f9f5c`
@@ -131,6 +131,17 @@ Sudah dibuat di `07bd064` + `9eb0904`:
 Checklist gate M3: notifikasi muncul saat putar; tombol notifikasi berfungsi; audio lanjut saat
 layar mati/home; kembali dari background video lanjut; PiP lewat tombol, kontrol tersembunyi,
 kembali dari PiP video tetap; izin notifikasi diminta sekali.
+
+Hasil uji `play-debug-m5.apk` (pengguna): poin 1–4 OK (notifikasi, tombol, audio latar, PiP).
+Poin 5 temuan: di PiP layar mati video berhenti; geser bar waktu terasa jeda; transisi ke PiP
+terasa jeda. Perbaikan di `d1a9820` (build `m5b`, run `49491076220`):
+
+1. Audio latar kini dipicu di `ON_STOP`/`ON_START` (bukan `ON_PAUSE`), karena masuk PiP hanya
+   memanggil `ON_PAUSE` sehingga dulu sesaat `vo=null` lalu kembali `vo=gpu` (jeda transisi).
+   `onSurfaceDestroyed` saat video masih diputar juga beralih ke audio-only, tidak `stop`.
+2. `Player.seek` memakai `absolute+keyframes` agar lompatan waktu cepat tanpa jeda decode;
+   `pendingSeek` di UI dilepas saat posisi sudah bergerak menuju target (keyframe bisa jatuh
+   sebelum target persis).
 
 ### 4.3b Task 15 — rencana awal (referensi)
 
