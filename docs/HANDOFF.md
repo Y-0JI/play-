@@ -27,16 +27,16 @@ Baca dokumen ini sampai habis sebelum menyentuh kode. Urutan bacaan yang disaran
 
 | Item | Status |
 |---|---|
-| HEAD | `820a9da` |
-| CI terakhir | run `49495829339` — **success** |
-| APK terakhir | `play-debug-m5d.apk` (128 MB, sudah dipasang di tablet 2026-12-15 15:26) |
-| SHA-256 | `b785347fb6313a9d6c8f988f6be49214ba1b4054f2c7a464e78f6f72a7b30d02` |
+| HEAD | `9132b53` |
+| CI terakhir | run `49498236671` — **success** |
+| APK terakhir | `play-debug-m5e.apk` (128 MB, sudah dipasang di tablet 2026-12-15 15:56) |
+| SHA-256 | `71c5555356ae83ae387a9880459fe41172b62a8fee1a3feca64e2e70df8b6589` |
 | Task selesai | Task 1–15 |
 | Task berikutnya | Task 16 (belum boleh dimulai sampai pengguna memberi izin) |
 | Gate M0 | PASS |
 | Gate M1 | PASS |
 | Gate M2 | PASS (pengguna: subtitle, track, resume normal) |
-| Gate M3 | uji `m5c`: transisi ke PiP masih hitam + ikon app; perbaikan di `820a9da` menunggu uji `m5d` (lihat §4.3) |
+| Gate M3 | uji `m5d`: masih hitam + ikon app ±1 detik; perbaikan TextureView di `9132b53` menunggu uji `m5e` (lihat §4.3) |
 
 Hasil uji `play-debug-m4.apk` (Task 14): track audio/subtitle, resume dan gesture normal,
 tetapi **subtitle tidak muncul**. Dua penyebab ditemukan dan diperbaiki di `36f9f5c`
@@ -155,6 +155,13 @@ Perbaikan di `820a9da` (build `m5d`, run `49495829339`): sebelum masuk PiP, laya
 frame video terakhir lewat `PixelCopy` dari SurfaceView dan menampilkannya sementara sebagai
 `Image` di lapisan window; snapshot dihapus 500 ms setelah PiP aktif (1,5 dtk bila gagal),
 lalu video langsung terlihat.
+
+Hasil uji `m5d`: masih hitam dengan ikon app ±1 detik, lalu video normal. Snapshot
+PixelCopy tidak dipakai sistem sebagai isi jendela PiP. Perbaikan di `9132b53` (build
+`m5e`, run `49498236671`): video dipindah dari SurfaceView ke `TextureView` (Surface dari
+SurfaceTexture). TextureView ikut hierarki view biasa, jadi ikut animasi PiP dan isi jendela
+PiP tidak lagi kosong. Snapshot PixelCopy dihapus; sourceRectHint dan seamless resize tetap.
+Catatan: TextureView menyalin frame lewat GPU (SDR); performa/HDR perlu dicek ulang.
 
 ### 4.3b Task 15 — rencana awal (referensi)
 
