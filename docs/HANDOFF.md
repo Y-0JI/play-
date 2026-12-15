@@ -29,7 +29,7 @@ Baca dokumen ini sampai habis sebelum menyentuh kode. Urutan bacaan yang disaran
 |---|---|
 | HEAD | `d1a9820` |
 | CI terakhir | run `49491076220` — **success** |
-| APK terakhir | `play-debug-m5b.apk` (128 MB, menunggu dipasang; tablet belum terhubung) |
+| APK terakhir | `play-debug-m5b.apk` (128 MB, sudah dipasang di tablet 2026-12-15 14:59) |
 | SHA-256 | `1329411fb89aae352d8e8671a0fcdc08a39dc709124c75fbd01075777352f4d9` |
 | Task selesai | Task 1–15 |
 | Task berikutnya | Task 16 (belum boleh dimulai sampai pengguna memberi izin) |
