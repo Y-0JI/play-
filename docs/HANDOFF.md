@@ -27,16 +27,16 @@ Baca dokumen ini sampai habis sebelum menyentuh kode. Urutan bacaan yang disaran
 
 | Item | Status |
 |---|---|
-| HEAD | `11cbf23` |
-| CI terakhir | run `49494273546` — **success** |
-| APK terakhir | `play-debug-m5c.apk` (128 MB, sudah dipasang di tablet 2026-12-15 15:13) |
-| SHA-256 | `37bf74275720f9bbc8692726980b110d4cab3faac2988af899d5c6d87b8b6395` |
+| HEAD | `820a9da` |
+| CI terakhir | run `49495829339` — **success** |
+| APK terakhir | `play-debug-m5d.apk` (128 MB, sudah dipasang di tablet 2026-12-15 15:26) |
+| SHA-256 | `b785347fb6313a9d6c8f988f6be49214ba1b4054f2c7a464e78f6f72a7b30d02` |
 | Task selesai | Task 1–15 |
 | Task berikutnya | Task 16 (belum boleh dimulai sampai pengguna memberi izin) |
 | Gate M0 | PASS |
 | Gate M1 | PASS |
 | Gate M2 | PASS (pengguna: subtitle, track, resume normal) |
-| Gate M3 | uji `m5b`: poin 1–2 OK; sisa temuan: transisi ke PiP masih hitam sesaat; perbaikan di `11cbf23` menunggu uji `m5c` (lihat §4.3) |
+| Gate M3 | uji `m5c`: transisi ke PiP masih hitam + ikon app; perbaikan di `820a9da` menunggu uji `m5d` (lihat §4.3) |
 
 Hasil uji `play-debug-m4.apk` (Task 14): track audio/subtitle, resume dan gesture normal,
 tetapi **subtitle tidak muncul**. Dua penyebab ditemukan dan diperbaiki di `36f9f5c`
@@ -146,7 +146,15 @@ terasa jeda. Perbaikan di `d1a9820` (build `m5b`, run `49491076220`):
 Hasil uji `m5b` (pengguna): poin 1–2 OK. Sisa temuan: saat transisi ke PiP layar PiP hitam
 sesaat. Perbaikan di `11cbf23` (build `m5c`, run `49494273546`): parameter PiP kini membawa
 `setSourceRectHint` (batas SurfaceView di jendela) dan `setSeamlessResizeEnabled(true)`
-(API 31+) agar animasi PiP memakai isi video, bukan kotak hitam generik.
+(API 31+).
+
+Hasil uji `m5c`: transisi ke PiP masih hitam dengan ikon app di tengah. Log pengguna hanya
+menunjukkan satu `attach surface` (tidak ada attach ulang), jadi mpv tetap berjalan dan PiP
+hanya menampilkan placeholder sistem karena lapisan SurfaceView tidak ikut animasi PiP.
+Perbaikan di `820a9da` (build `m5d`, run `49495829339`): sebelum masuk PiP, layar menangkap
+frame video terakhir lewat `PixelCopy` dari SurfaceView dan menampilkannya sementara sebagai
+`Image` di lapisan window; snapshot dihapus 500 ms setelah PiP aktif (1,5 dtk bila gagal),
+lalu video langsung terlihat.
 
 ### 4.3b Task 15 — rencana awal (referensi)
 
