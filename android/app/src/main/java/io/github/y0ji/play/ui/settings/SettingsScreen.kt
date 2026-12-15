@@ -33,15 +33,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.y0ji.play.BuildConfig
 import io.github.y0ji.play.R
-import io.github.y0ji.play.core.coreVersion
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onRootsChanged: () -> Unit,
+    onOpenAbout: () -> Unit,
     viewModel: SettingsViewModel = viewModel()
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -49,8 +48,6 @@ fun SettingsScreen(
     var subtitleSize by remember(settings.subtitleSize) {
         mutableFloatStateOf(settings.subtitleSize.toFloat())
     }
-    val coreVersionText = remember { runCatching { coreVersion() }.getOrDefault("-") }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -188,19 +185,20 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
         HorizontalDivider()
-        SectionTitle(R.string.settings_about)
-        Text(
-            text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall
-        )
-        Text(
-            text = stringResource(R.string.settings_core_version, coreVersionText),
-            style = MaterialTheme.typography.bodySmall
-        )
-        Text(
-            text = stringResource(R.string.settings_license),
-            style = MaterialTheme.typography.bodySmall
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenAbout)
+                .padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.settings_about),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
+            Text(stringResource(R.string.about_open))
+        }
         Spacer(Modifier.height(24.dp))
     }
 

@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import io.github.y0ji.play.ui.about.AboutScreen
 import io.github.y0ji.play.ui.folder.FolderScreen
 import io.github.y0ji.play.ui.library.LibraryScreen
 import io.github.y0ji.play.ui.library.LibraryViewModel
@@ -69,8 +70,14 @@ fun AppNav() {
             ScreenSurface {
                 SettingsScreen(
                     onBack = { navController.popBackStack() },
-                    onRootsChanged = libraryViewModel::rescan
+                    onRootsChanged = libraryViewModel::rescan,
+                    onOpenAbout = { navController.navigate("about") }
                 )
+            }
+        }
+        composable("about") {
+            ScreenSurface {
+                AboutScreen(onBack = { navController.popBackStack() })
             }
         }
     }
