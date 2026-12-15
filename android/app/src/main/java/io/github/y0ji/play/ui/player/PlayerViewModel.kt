@@ -14,7 +14,6 @@ import io.github.y0ji.play.core.PlayerListener
 import io.github.y0ji.play.core.SubtitleFile
 import io.github.y0ji.play.core.TrackInfo
 import io.github.y0ji.play.playback.NativeSurfaceBridge
-import io.github.y0ji.play.playback.PipState
 import io.github.y0ji.play.playback.PlaybackSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +59,7 @@ class PlayerViewModel(
     private var reportedError: String? = null
     private var lastPaused = false
     private var audioOnly = false
+    private var leaving = false
 
     private val commands = object : PlaybackSession.Commands {
         override fun play() {
@@ -171,18 +171,24 @@ class PlayerViewModel(
         surfaceGeneration++
         if (attachedGeneration < 0) return
         attachedGeneration = -1
-        // Audio-only keeps playing until a new surface arrives (screen off,
-        // app in background); otherwise the player is torn down.
+        if (leaving) {
+            runCatching { NativeSurfaceBridge.detach() }
+            player?.stop()
+            return
+        }
+        // A playing video keeps running as audio until a new surface arrives
+        // (screen off, app in background, hidden PiP). Otherwise tear down.
+        val snapshot = _state.value
+        if (snapshot?.fileLoaded == true && !snapshot.paused) {
+            startAudioOnly()
+            return
+        }
         if (audioOnly) return
         runCatching { NativeSurfaceBridge.detach() }
         player?.stop()
     }
 
-    /** Screen off or app in background: keep audio, drop the video output. */
-    fun onActivityPaused() {
-        if (PipState.inPictureInPicture) return
-        val snapshot = _state.value ?: return
-        if (!snapshot.fileLoaded || snapshot.paused) return
+    private fun startAudioOnly() {
         if (player == null || audioOnly) return
         audioOnly = true
         breadcrumb("audio only: ya")
@@ -193,6 +199,21 @@ class PlayerViewModel(
                     breadcrumb("audio only gagal: ${it.message}")
                 }
         }
+    }
+
+    /**
+     * Screen off or app in background: keep audio, drop the video output.
+     * Entering PiP only pauses the activity, so ON_STOP is not called there.
+     */
+    fun onActivityStopped() {
+        val snapshot = _state.value ?: return
+        if (!snapshot.fileLoaded || snapshot.paused) return
+        startAudioOnly()
+    }
+
+    fun onActivityStarted() {
+        if (!audioOnly) return
+        restoreVideo()
     }
 
     fun onActivityResumed() {
@@ -215,8 +236,12 @@ class PlayerViewModel(
     }
 
     fun onScreenDisposed() {
+        leaving = true
         saveProgress()
-        onSurfaceDestroyed()
+        surfaceGeneration++
+        attachedGeneration = -1
+        runCatching { NativeSurfaceBridge.detach() }
+        player?.stop()
     }
 
     fun refreshTracks() {

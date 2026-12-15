@@ -96,6 +96,7 @@ fun PlayerScreen(
     var dragging by remember { mutableStateOf(false) }
     var dragPosition by remember { mutableLongStateOf(0L) }
     var pendingSeek by remember { mutableStateOf<Long?>(null) }
+    var pendingOrigin by remember { mutableLongStateOf(0L) }
     var showLogs by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var showAudio by remember { mutableStateOf(false) }
@@ -131,11 +132,18 @@ fun PlayerScreen(
         }
     }
 
+    fun markPendingSeek(target: Long) {
+        if (pendingSeek == null) {
+            pendingOrigin = state?.positionMs ?: 0L
+        }
+        pendingSeek = target
+    }
+
     fun seekBy(deltaMs: Long) {
         val duration = (state?.durationMs ?: 0L).coerceAtLeast(0L)
         val current = pendingSeek ?: state?.positionMs ?: 0L
         val target = (current + deltaMs).coerceIn(0L, duration)
-        pendingSeek = target
+        markPendingSeek(target)
         viewModel.seekTo(target)
     }
 
@@ -161,10 +169,14 @@ fun PlayerScreen(
             }
     }
 
-    LaunchedEffect(state?.positionMs) {
+    LaunchedEffect(state?.positionMs, pendingSeek) {
         val target = pendingSeek ?: return@LaunchedEffect
         val current = state?.positionMs ?: return@LaunchedEffect
-        if (abs(current - target) < 1500L) {
+        val nearTarget = abs(current - target) < 1500L
+        // Keyframe seeks may land before the exact target.
+        val movedTowardTarget = abs(current - pendingOrigin) > 1000L &&
+            abs(current - target) < abs(pendingOrigin - target)
+        if (nearTarget || movedTowardTarget) {
             pendingSeek = null
         }
     }
@@ -198,7 +210,8 @@ fun PlayerScreen(
         }
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onActivityPaused() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onActivityStopped() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onActivityStarted() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onActivityResumed() }
     LaunchedEffect(inPip) { viewModel.onPipChanged(inPip) }
 
@@ -251,9 +264,9 @@ fun PlayerScreen(
             brightness = brightness,
             volume = volume,
             onTap = { controlsVisible = !controlsVisible },
-            onSeekPreview = { target -> pendingSeek = target },
+            onSeekPreview = { target -> markPendingSeek(target) },
             onSeekCommit = { target ->
-                pendingSeek = target
+                markPendingSeek(target)
                 viewModel.seekTo(target)
             },
             onBrightnessChange = { level -> applyBrightness(level) },
@@ -313,7 +326,7 @@ fun PlayerScreen(
                 },
                 onSliderFinished = {
                     dragging = false
-                    pendingSeek = dragPosition
+                    markPendingSeek(dragPosition)
                     viewModel.seekTo(dragPosition)
                 },
                 onOpenSpeed = { showSpeed = true },

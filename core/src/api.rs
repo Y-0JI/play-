@@ -440,7 +440,7 @@ impl Player {
     pub fn seek(&self, position_ms: i64) -> Result<(), CoreError> {
         self.inner.lock().last_position_emit = None;
         let seconds = position_ms.max(0) as f64 / 1000.0;
-        self.command(&["seek", &format!("{seconds:.3}"), "absolute"])
+        self.command(&["seek", &format!("{seconds:.3}"), "absolute+keyframes"])
     }
 
     pub fn set_speed(&self, speed: f64) -> Result<(), CoreError> {
