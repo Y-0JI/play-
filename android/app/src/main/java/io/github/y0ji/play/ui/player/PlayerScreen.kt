@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Build
 import android.util.Rational
@@ -91,6 +92,7 @@ fun PlayerScreen(
     ) { }
     val inPip = PipState.inPictureInPicture
 
+    var surfaceView by remember { mutableStateOf<SurfaceView?>(null) }
     var controlsVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
@@ -151,11 +153,25 @@ fun PlayerScreen(
         val target = activity ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         runCatching {
-            target.enterPictureInPictureMode(
-                PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-            )
+            // Without the source rect the system fades in a generic black
+            // rectangle during the PiP animation instead of the video.
+            val bounds = surfaceView?.let { view ->
+                val location = IntArray(2)
+                view.getLocationInWindow(location)
+                Rect(
+                    location[0],
+                    location[1],
+                    location[0] + view.width,
+                    location[1] + view.height
+                )
+            }?.takeIf { !it.isEmpty && it.width() > 0 && it.height() > 0 }
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+            if (bounds != null) params.setSourceRectHint(bounds)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                params.setSeamlessResizeEnabled(true)
+            }
+            target.enterPictureInPictureMode(params.build())
         }
     }
 
@@ -229,7 +245,9 @@ fun PlayerScreen(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
-                SurfaceView(context).apply {
+                SurfaceView(context).also { created ->
+                    surfaceView = created
+                }.apply {
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
                             val frame = holder.surfaceFrame
