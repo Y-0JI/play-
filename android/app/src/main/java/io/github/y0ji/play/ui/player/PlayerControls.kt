@@ -12,12 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +63,7 @@ private fun PlayerAction(
             painter = painterResource(icon),
             contentDescription = iconContentDescription,
             tint = Color.White,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
@@ -94,7 +94,11 @@ fun PlayerControls(
     onPictureInPicture: () -> Unit,
     onShowLogs: () -> Unit
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x1A000000))
+    ) {
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -167,7 +171,7 @@ fun PlayerControls(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 10.dp)
-                    .background(Color(0x29000000), CircleShape)
+                    .size(44.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_lock),
@@ -207,7 +211,7 @@ fun PlayerControls(
                 Text(
                     text = formatDuration(positionMs),
                     color = Color(0xCCFFFFFF),
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     maxLines = 1
                 )
                 Slider(
@@ -227,7 +231,7 @@ fun PlayerControls(
                 Text(
                     text = formatDuration(durationMs),
                     color = Color(0xCCFFFFFF),
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     maxLines = 1
                 )
             }
@@ -253,14 +257,20 @@ fun PlayerControls(
                     onClick = onOpenSubtitles
                 )
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onRotate) {
+                IconButton(
+                    onClick = onRotate,
+                    modifier = Modifier.offset(x = 4.dp)
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_rotate),
                         contentDescription = stringResource(R.string.player_rotate),
                         tint = Color.White
                     )
                 }
-                IconButton(onClick = onPictureInPicture) {
+                IconButton(
+                    onClick = onPictureInPicture,
+                    modifier = Modifier.offset(x = 4.dp)
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_pip),
                         contentDescription = stringResource(R.string.player_pip),

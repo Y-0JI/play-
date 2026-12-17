@@ -17,17 +17,15 @@ import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -65,6 +63,7 @@ import io.github.y0ji.play.core.TrackInfo
 import io.github.y0ji.play.playback.PipState
 import io.github.y0ji.play.playback.PlaybackService
 import io.github.y0ji.play.ui.components.MxBottomPanel
+import io.github.y0ji.play.ui.components.MxPanelRow
 import io.github.y0ji.play.util.formatDuration
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -355,8 +354,8 @@ fun PlayerScreen(
                 },
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = 24.dp)
-                    .background(Color(0x29000000), CircleShape)
+                    .padding(start = 10.dp)
+                    .size(44.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_unlock),
@@ -385,22 +384,14 @@ fun PlayerScreen(
                 val current = (state?.speed ?: 1.0).toFloat()
                 PlayerSpeedValues.forEach { value ->
                     val selected = abs(current - value) < 0.01f
-                    TextButton(
+                    MxPanelRow(
+                        text = stringResource(R.string.player_speed_option, speedLabel(value)),
                         onClick = {
                             viewModel.setSpeed(value)
                             showSpeed = false
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.player_speed_option, speedLabel(value)),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    }
+                        selected = selected
+                    )
                 }
             }
         }
@@ -426,22 +417,14 @@ fun PlayerScreen(
                     Text(stringResource(R.string.player_track_empty))
                 } else {
                     audioTracks.forEach { track ->
-                        TextButton(
+                        MxPanelRow(
+                            text = trackLabel(track),
                             onClick = {
                                 viewModel.selectAudioTrack(track.id)
                                 showAudio = false
                             },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = trackLabel(track),
-                                color = if (track.selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                        }
+                            selected = track.selected
+                        )
                     }
                 }
             }
@@ -464,56 +447,35 @@ fun PlayerScreen(
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                TextButton(
+                MxPanelRow(
+                    text = stringResource(R.string.player_subtitle_off),
                     onClick = {
                         viewModel.selectSubtitleTrack(-1)
                         showSubtitles = false
                     },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.player_subtitle_off),
-                        color = if (subtitleTracks.none { it.selected }) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-                }
+                    selected = subtitleTracks.none { it.selected }
+                )
                 subtitleTracks.forEach { track ->
-                    TextButton(
+                    MxPanelRow(
+                        text = trackLabel(track),
                         onClick = {
                             viewModel.selectSubtitleTrack(track.id)
                             showSubtitles = false
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = trackLabel(track),
-                            color = if (track.selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    }
+                        selected = track.selected
+                    )
                 }
                 subtitles.forEach { file ->
-                    TextButton(
+                    MxPanelRow(
+                        text = stringResource(
+                            R.string.player_subtitle_external,
+                            if (file.lang.isBlank()) file.title else "${file.title} (${file.lang})"
+                        ),
                         onClick = {
                             viewModel.addSubtitle(file.path)
                             showSubtitles = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.player_subtitle_external,
-                                if (file.lang.isBlank()) file.title else "${file.title} (${file.lang})"
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                        }
+                    )
                 }
                 if (subtitleTracks.isEmpty() && subtitles.isEmpty()) {
                     Text(stringResource(R.string.player_track_empty))

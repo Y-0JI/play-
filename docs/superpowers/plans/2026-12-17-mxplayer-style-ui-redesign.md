@@ -1,6 +1,6 @@
 # MX Player Style UI Redesign Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Mengubah tata letak, tema, ikon, dan panel UI Play agar terinspirasi MX Player tanpa menambah fitur atau mengubah mekanisme pemutaran.
 
@@ -68,15 +68,15 @@
 - `PlayTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit)` tetap dapat dipanggil dari `MainActivity` tanpa mengubah `MainActivity`.
 - Resource ID baru: `R.drawable.ic_back`, `ic_speed`, `ic_subtitle`, `ic_log`, `ic_settings`, `ic_scan`, `ic_search`, `ic_folder`.
 
-- [ ] **Step 1: Buat ikon vector asli**
+- [x] **Step 1: Buat ikon vector asli**
 
 Buat delapan vector 24dp dengan `viewportWidth/Height="24"`, `fillColor="@android:color/white"`, dan path sederhana buatan sendiri: panah kembali, speedometer, kotak subtitle, dokumen/log, gear, panah scan/muat ulang, kaca pembesar, dan folder. Jangan menyalin path MX Player.
 
-- [ ] **Step 2: Ganti skema warna tema**
+- [x] **Step 2: Ganti skema warna tema**
 
 Di `Theme.kt`, hapus ketergantungan dynamic color/wallpaper dan definisikan `MxDarkColors` serta `MxLightColors` dengan nilai Global Constraints. `PlayTheme` tetap memilih skema berdasarkan `darkTheme` dan memanggil `MaterialTheme(colorScheme = ..., content = content)`.
 
-- [ ] **Step 3: Verifikasi Rust tidak terpengaruh**
+- [x] **Step 3: Verifikasi Rust tidak terpengaruh**
 
 Run:
 
@@ -87,7 +87,7 @@ cargo test --manifest-path core/Cargo.toml
 
 Expected: format bersih dan semua test Rust hijau.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/superpowers/specs/2026-12-17-mxplayer-style-ui-redesign.md \
@@ -121,11 +121,11 @@ fun MxBottomPanel(
 
 - `MxBottomPanel` memakai `Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false))`, `Surface` berwarna `MaterialTheme.colorScheme.surface`, sudut atas 16dp, lebar penuh, judul `titleLarge`, dan `actions` di kanan bawah.
 
-- [ ] **Step 1: Implementasikan komponen**
+- [x] **Step 1: Implementasikan komponen**
 
 Buat `MxPanel.kt` dengan `Column` pembungkus `heightIn(max = 640.dp)`, padding 16dp, jarak judul 12dp, dan `Row` aksi `Arrangement.End`. Konten scroll diserahkan ke pemanggil agar tinggi panel tetap terkontrol.
 
-- [ ] **Step 2: Commit**
+- [x] **Step 2: Commit**
 
 ```bash
 git add android/app/src/main/java/io/github/y0ji/play/ui/components/MxPanel.kt
@@ -158,11 +158,11 @@ private fun PlayerAction(
 )
 ```
 
-- [ ] **Step 1: Tambah tes karakterisasi label speed**
+- [x] **Step 1: Tambah tes karakterisasi label speed**
 
 Buat `PlayerSpeedLabelTest` yang memastikan `speedLabel(1.0f) == "1"`, `speedLabel(4.0f) == "4"`, `speedLabel(1.5f) == "1.5"`, dan `speedLabel(0.25f) == "0.25"`. Tes ini melindungi format yang dipakai ulang di tombol aksi.
 
-- [ ] **Step 2: Tulis ulang struktur `PlayerControls` sebagai overlay**
+- [x] **Step 2: Tulis ulang struktur `PlayerControls` sebagai overlay**
 
 Ganti root `Column` menjadi `Box(fillMaxSize)` yang berisi:
 
@@ -174,7 +174,7 @@ Slider memakai `SliderDefaults.colors(thumbColor = PlayerBlue, activeTrackColor 
 
 Baris aksi memakai `PlayerAction` untuk speed (`ic_speed`, teks `player_speed_option`, `iconContentDescription = player_speed`), Audio (`ic_audio`, `player_audio`), Subtitle (`ic_subtitle`, `player_subtitle`), lalu `Spacer(weight=1f)`, `IconButton` rotate, dan `IconButton` PiP. Semua callback lama dipakai apa adanya.
 
-- [ ] **Step 3: Verifikasi format Rust**
+- [x] **Step 3: Verifikasi format Rust**
 
 Run:
 
@@ -185,7 +185,7 @@ cargo test --manifest-path core/Cargo.toml
 
 Expected: hijau. Kompilasi Kotlin dan tes JVM Android akan berjalan di CI setelah push.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add android/app/src/main/java/io/github/y0ji/play/ui/player/PlayerControls.kt \
@@ -206,15 +206,15 @@ git commit -m "feat(player): MX-style control overlay layout"
 - Tidak ada perubahan signature ViewModel, state, callback, atau navigasi.
 - `MxBottomPanel(onDismissRequest, title, actions, content)` dari Task 2 dipakai untuk speed, audio, subtitle, dan log.
 
-- [ ] **Step 1: Pindahkan tombol buka kunci**
+- [x] **Step 1: Pindahkan tombol buka kunci**
 
 Pada blok `if (locked && !inPip)`, ubah alignment dari `Alignment.BottomEnd` ke `Alignment.CenterStart`, padding mulai 24dp, dan beri latar lingkaran `Color(0x29000000)`. `onClick`, `ic_unlock`, dan `player_unlock` tetap sama.
 
-- [ ] **Step 2: Ganti empat `AlertDialog` dengan `MxBottomPanel`**
+- [x] **Step 2: Ganti empat `AlertDialog` dengan `MxBottomPanel`**
 
 Untuk `showSpeed`, `showAudio`, `showSubtitles`, dan `showLogs`, pertahankan semua `if`, state, `forEach`, `TextButton`, selected color, `viewModel` call, string, clipboard, dan dismiss. Pindahkan daftar ke `content` scrollable dan tombol Tutup/Salin ke `actions`. Hanya wadah visual yang berubah.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 cargo fmt --check
@@ -238,19 +238,19 @@ git commit -m "feat(player): dark panels and MX-style unlock placement"
 - Tidak ada perubahan pada `LibraryViewModel`, `FolderViewModel`, `MediaGrid`, `MediaItem`, atau callback navigasi.
 - `MediaCard` tetap `@Composable fun MediaCard(item: MediaItem, onClick: () -> Unit)`.
 
-- [ ] **Step 1: Rapikan top bar, search, dan tab library**
+- [x] **Step 1: Rapikan top bar, search, dan tab library**
 
 Di `LibraryScreen.kt`: ganti `TextButton` Pengaturan menjadi `IconButton` `ic_settings` dengan content description `settings_open`; jadikan tombol Pindai sebagai `Button` berisi `ic_scan` + teks `Pindai`/`Memindai…`; tambahkan `leadingIcon` `ic_search` pada `OutlinedTextField` dengan bentuk 12dp dan `surfaceVariant`; set `TabRow` container transparan dan konten/indikator `primary`. Query, scan, tab, dan navigasi tetap sama.
 
-- [ ] **Step 2: Pindahkan durasi menjadi badge kartu**
+- [x] **Step 2: Pindahkan durasi menjadi badge kartu**
 
 Di `MediaCard.kt`, tampilkan `formatDuration(item.durationMs)` sebagai teks kecil putih di atas thumbnail pojok bawah dengan latar hitam transparan dan sudut 4dp hanya jika durasi > 0. Baris metadata bawah memakai `formatSize(item.sizeBytes)` saja; hapus `durationAndSize` yang tidak lagi dipakai. Klik, Coil, placeholder audio, dan judul tidak berubah.
 
-- [ ] **Step 3: Rapikan daftar folder dan layar folder**
+- [x] **Step 3: Rapikan daftar folder dan layar folder**
 
 Di `LibraryScreen.kt`, baris folder memakai `Row`, `ic_folder`, jarak 12dp, kolom judul/path dengan `weight(1f)`, dan `HorizontalDivider` tipis. Di `FolderScreen.kt`, ganti `TextButton` Kembali menjadi `IconButton` `ic_back`; judul, path, grid, dan empty state tetap sama.
 
-- [ ] **Step 4: Verifikasi dan commit**
+- [x] **Step 4: Verifikasi dan commit**
 
 ```bash
 cargo fmt --check
@@ -276,19 +276,19 @@ git commit -m "feat(library): MX-style browse and folder layout"
 - Tidak ada perubahan pada `SettingsViewModel`, `FolderPickerDialog` state `current`, launcher izin, atau `onRootsChanged`.
 - `FolderPickerDialog(startPath: String, onPick: (String) -> Unit, onDismiss: () -> Unit)` signature tetap sama.
 
-- [ ] **Step 1: Kelompokkan pengaturan sebagai kartu**
+- [x] **Step 1: Kelompokkan pengaturan sebagai kartu**
 
 Di `SettingsScreen.kt`, tambahkan `SettingsCard` privat berupa `Surface` rounded 12dp, warna `surface`, padding 16dp, dan jarak vertikal 6dp. Bungkus decoder, tema, subtitle, resume, folder tambahan, dan about dalam kartu masing-masing. `SectionTitle` menjadi judul `primary` tanpa spacer atas berlebihan. Semua `RadioButton`, `Switch`, `Slider`, tombol tambah/hapus, dan callback tetap sama. Ganti tombol Kembali menjadi `IconButton` `ic_back`.
 
-- [ ] **Step 2: Ganti dialog folder dengan `MxBottomPanel`**
+- [x] **Step 2: Ganti dialog folder dengan `MxBottomPanel`**
 
 Pertahankan `start`, `current`, `entries`, navigasi `Naik`, daftar folder, `Batal`, dan `Pilih folder ini`. Bungkus dengan `MxBottomPanel`; `LazyColumn` memakai `heightIn(max = 360.dp)`; tombol Batal/Pilih berada di `actions`.
 
-- [ ] **Step 3: Rapikan tombol izin**
+- [x] **Step 3: Rapikan tombol izin**
 
 Di `PermissionGate.kt`, beri tombol izin `fillMaxWidth()`, `widthIn(max = 320.dp)`, dan `heightIn(min = 48.dp)`. Teks, launcher, `LifecycleResumeEffect`, dan alur permission tetap sama.
 
-- [ ] **Step 4: Verifikasi dan commit**
+- [x] **Step 4: Verifikasi dan commit**
 
 ```bash
 cargo fmt --check
@@ -307,7 +307,7 @@ git commit -m "feat(settings): MX-style panels and settings layout"
 
 - Tidak ada perubahan kode baru; hanya verifikasi dan laporan.
 
-- [ ] **Step 1: Verifikasi akhir lokal**
+- [x] **Step 1: Verifikasi akhir lokal**
 
 Run:
 
@@ -320,7 +320,7 @@ git log --oneline -8
 
 Expected: Rust hijau, working tree bersih setelah commit, dan semua commit UI berada di `main`.
 
-- [ ] **Step 2: Push dan tunggu CI**
+- [x] **Step 2: Push dan tunggu CI**
 
 ```bash
 git push origin main
@@ -330,7 +330,7 @@ gh run watch "$RUN_ID" --exit-status
 
 Jika gagal, baca `gh run view "$RUN_ID" --log-failed`, perbaiki masalah Compose/Kotlin, jalankan ulang verifikasi, commit fix, push, dan tunggu run baru.
 
-- [ ] **Step 3: Unduh dan verifikasi artifact**
+- [x] **Step 3: Unduh dan verifikasi artifact**
 
 ```bash
 rm -rf /tmp/opencode/artifact
@@ -341,7 +341,7 @@ unzip -l /tmp/opencode/artifact/app-debug.apk | grep -E 'lib/arm64-v8a/(libplay_
 
 Catat run ID dan SHA-256.
 
-- [ ] **Step 4: Pasang ke tablet tanpa membuka aplikasi**
+- [x] **Step 4: Pasang ke tablet tanpa membuka aplikasi**
 
 ```bash
 export ANDROID_SERIAL=adb-RRGL300PDEF-x8qozC._adb-tls-connect._tcp
@@ -356,6 +356,209 @@ adb shell pm grant io.github.y0ji.play android.permission.POST_NOTIFICATIONS
 
 Jangan menjalankan `adb shell am start`, jangan membuka kunci layar, dan jangan menyentuh UI perangkat.
 
-- [ ] **Step 5: Verifikasi SHA terpasang dan lapor**
+- [x] **Step 5: Verifikasi SHA terpasang dan lapor**
 
 Ambil path APK terpasang dengan `adb shell pm path io.github.y0ji.play`, tarik `base.apk`, bandingkan SHA-256 dengan artifact, lalu balas dalam Bahasa Indonesia berisi ringkasan UI, run ID CI, SHA-256, dan catatan bahwa pengguna yang menguji tampilan serta kontrol secara manual.
+
+---
+
+## Addendum V2 (2026-12-17): Penyelarasan halus lintas layar pasca-audit
+
+> Baseline Task 1–7 sudah terimplementasi dan terpasang dari commit `8671ed01402dbf6ddd5a11f964936c69ab64cf91` / CI run `50065297765`. Bagian ini adalah revisi UI-only setelah audit statis tambahan. Spec: `docs/superpowers/specs/2026-12-17-mxplayer-style-ui-redesign.md` §10.
+
+### Global constraints V2
+
+- Jangan ubah `GestureBox.kt`, `GestureMath.kt`, `PlayerViewModel.kt`, `core/` Rust, `PlaybackService`, manifest, Gradle, permission flow, navigasi, atau string resources.
+- Tidak ada aset, font, ID, kode, atau branding MX Player; tidak menambah fitur online, bottom tab, ads, cast, music, transfer, exit/watch-online, multi-izin, shuffle, repeat, next, quality, atau panel online.
+- Semua parameter, state, callback, dan navigasi tetap sama; perubahan hanya pada tata letak, ukuran, jarak, warna, divider, dan baris Compose.
+- Jika CI Android gagal, perbaiki hanya masalah kompilasi/Kotlin/Compose yang dilaporkan; jangan mengubah mekanisme pemutaran, izin, atau penyimpanan.
+
+### File Structure V2
+
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/player/PlayerControls.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/player/PlayerScreen.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/components/MxPanel.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/library/LibraryScreen.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/folder/FolderScreen.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/settings/SettingsScreen.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/settings/FolderPickerDialog.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/permission/PermissionGate.kt`
+- Tidak ada file baru, drawable, string, dependensi, atau perubahan Rust.
+
+---
+
+### Task 8: Kontrol pemutar dan panel bawah
+
+**Files:**
+
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/components/MxPanel.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/player/PlayerControls.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/player/PlayerScreen.kt`
+
+**Interfaces:**
+
+- `PlayerControls(...)` dan `MxBottomPanel(...)` signature tetap sama.
+- Tambahkan composable reusable di `MxPanel.kt`:
+
+```kotlin
+@Composable
+fun MxPanelRow(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false
+)
+```
+
+`MxPanelRow` berupa `Row` full-width dengan tinggi minimum 56dp, `clickable(onClick = onClick)`, padding vertikal 8dp, teks `bodyLarge`, dan warna `primary` ketika `selected` atau `onSurface` ketika tidak.
+
+- [ ] **Step 1: Rapikan `MxBottomPanel` dan tambahkan `MxPanelRow`**
+
+Di `MxPanel.kt`, pertahankan scrim, `DialogProperties`, sudut atas 16dp, `actions`, `content`, dan `onDismissRequest`. Ubah judul menjadi sekitar 18sp, tambahkan `HorizontalDivider` tipis di bawah judul dengan warna `outlineVariant`, dan tambahkan `MxPanelRow` sesuai interface di atas.
+
+- [ ] **Step 2: Selaraskan kontrol pemutar**
+
+Di `PlayerControls.kt`: tambahkan scrim non-interaktif `Color(0x1A000000)` pada root `Box` tanpa `clickable` atau `pointerInput`; ubah ikon `PlayerAction` dari 20dp menjadi 24dp; pertahankan jarak ikon-teks 6dp dan tinggi sentuh 44dp; ubah ukuran teks waktu menjadi 10sp; hapus background lingkaran permanen pada tombol kunci dan jadikan ukuran tombol sekitar 44dp dengan start 10dp. Semua parameter dan callback `PlayerControls` tetap sama.
+
+- [ ] **Step 3: Selaraskan unlock dan baris panel**
+
+Di `PlayerScreen.kt`: ubah tombol unlock terkunci ke `Alignment.CenterStart`, start 10dp, ukuran sekitar 44dp, tanpa background lingkaran `0x29000000`; pertahankan `onClick`, `ic_unlock`, dan `player_unlock`. Ganti `TextButton` full-width pada daftar kecepatan, audio, subtitle, Nonaktif, track internal, dan berkas subtitle eksternal dengan `MxPanelRow`, mempertahankan `selected`, `viewModel` call, dismiss, string, dan state kosong. Tombol Tutup/Salin dan panel log tetap memakai `TextButton`/aksi yang ada.
+
+- [ ] **Step 4: Verifikasi dan commit**
+
+Run:
+
+```bash
+git diff --check
+cargo fmt --check --manifest-path core/Cargo.toml
+cargo test --manifest-path core/Cargo.toml
+```
+
+Expected: diff check bersih, format Rust bersih, dan test Rust hijau. Kompilasi Kotlin/Compose menyusul di CI.
+
+```bash
+git add docs/superpowers/specs/2026-12-17-mxplayer-style-ui-redesign.md \
+  docs/superpowers/plans/2026-12-17-mxplayer-style-ui-redesign.md \
+  android/app/src/main/java/io/github/y0ji/play/ui/components/MxPanel.kt \
+  android/app/src/main/java/io/github/y0ji/play/ui/player/PlayerControls.kt \
+  android/app/src/main/java/io/github/y0ji/play/ui/player/PlayerScreen.kt
+git commit -m "refactor(player): align MX-style controls and panel rows"
+```
+
+---
+
+### Task 9: Library, folder, pengaturan, dan izin
+
+**Files:**
+
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/library/LibraryScreen.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/folder/FolderScreen.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/settings/SettingsScreen.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/settings/FolderPickerDialog.kt`
+- Modify: `android/app/src/main/java/io/github/y0ji/play/ui/permission/PermissionGate.kt`
+
+**Interfaces:**
+
+- Tidak ada perubahan pada `LibraryViewModel`, `FolderViewModel`, `SettingsViewModel`, `FolderPickerDialog` signature, `StoragePermission`, launcher izin, atau callback navigasi.
+- `FolderPickerDialog(startPath: String, onPick: (String) -> Unit, onDismiss: () -> Unit)` tetap sama.
+
+- [ ] **Step 1: Rapikan library dan daftar folder**
+
+Di `LibraryScreen.kt`, padatkan judul utama menjadi sekitar 18sp tanpa mengubah tombol pengaturan, pindai, search, tab, atau navigasi. Pada `FolderList`, gunakan baris dengan tinggi minimum 64dp, padding horizontal 16dp, jarak ikon-teks 16dp, judul 14sp satu baris, subteks 11sp, dan divider halus. Klik folder, `folderLabel`, `folderSearchResults`, `EmptyState`, dan `MediaGrid` tetap sama.
+
+- [ ] **Step 2: Rapikan header folder**
+
+Di `FolderScreen.kt`, padatkan judul menjadi sekitar 18sp dan path menjadi 11–12sp; pertahankan `onBack`, `FolderViewModel`, `MediaGrid`, `onOpenMedia`, empty state, dan seluruh navigasi.
+
+- [ ] **Step 3: Rapikan pengaturan dan folder picker**
+
+Di `SettingsScreen.kt`, padatkan judul header menjadi sekitar 18sp; beri `ChoiceRow` dan baris Switch tinggi sentuh minimum sekitar 56dp dengan perataan yang konsisten. Semua `RadioButton`, `Switch`, `Slider`, `TextButton`, `SettingsCard`, `SettingsViewModel`, dan `FolderPickerDialog` tetap berfungsi sama.
+
+Di `FolderPickerDialog.kt`, gunakan `MxPanelRow` untuk baris direktori; pertahankan `current`, `entries`, navigasi `Naik`, Batal, Pilih, `onPick`, dan `onDismiss`.
+
+- [ ] **Step 4: Rapikan layar izin**
+
+Di `PermissionGate.kt`, gunakan judul sekitar 18sp, isi 14sp, pesan ditolak 12–13sp, dan perataan tengah. Tombol izin tetap memakai launcher dan intent yang sama, dengan shape sudut 4dp, tinggi 44–48dp, lebar maksimum 320dp, serta warna utama dari tema. Jangan menambah tombol exit, watch online, multi-izin, gambar, atau perubahan manifest.
+
+- [ ] **Step 5: Verifikasi dan commit**
+
+Run:
+
+```bash
+git diff --check
+cargo fmt --check --manifest-path core/Cargo.toml
+cargo test --manifest-path core/Cargo.toml
+```
+
+Expected: diff check bersih dan test Rust hijau.
+
+```bash
+git add android/app/src/main/java/io/github/y0ji/play/ui/library/LibraryScreen.kt \
+  android/app/src/main/java/io/github/y0ji/play/ui/folder/FolderScreen.kt \
+  android/app/src/main/java/io/github/y0ji/play/ui/settings/SettingsScreen.kt \
+  android/app/src/main/java/io/github/y0ji/play/ui/settings/FolderPickerDialog.kt \
+  android/app/src/main/java/io/github/y0ji/play/ui/permission/PermissionGate.kt
+git commit -m "refactor(ui): refine MX-style browse settings and permission screens"
+```
+
+---
+
+### Task 10: Push, CI, artifact, dan pemasangan revisi
+
+**Files:**
+
+- Tidak ada perubahan kode baru; hanya verifikasi, CI, dan pemasangan.
+
+- [ ] **Step 1: Verifikasi akhir lokal**
+
+Run:
+
+```bash
+git diff --check
+cargo fmt --check --manifest-path core/Cargo.toml
+cargo test --manifest-path core/Cargo.toml
+git status --short
+git log --oneline -8
+```
+
+Expected: working tree bersih setelah commit, semua commit revisi berada di `main`, dan perintah Rust hijau.
+
+- [ ] **Step 2: Push dan pantau CI**
+
+```bash
+git push origin main
+RUN_ID=$(gh run list --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run watch "$RUN_ID" --exit-status
+```
+
+Jika CI gagal, baca `gh run view "$RUN_ID" --log-failed`, perbaiki hanya masalah UI/Kotlin yang dilaporkan, jalankan ulang verifikasi lokal, commit fix, push, dan tunggu run baru.
+
+- [ ] **Step 3: Unduh dan verifikasi artifact**
+
+```bash
+rm -rf /tmp/opencode/artifact
+gh run download "$RUN_ID" -n play-debug-apk -D /tmp/opencode/artifact
+sha256sum /tmp/opencode/artifact/app-debug.apk
+unzip -l /tmp/opencode/artifact/app-debug.apk | grep -E 'lib/arm64-v8a/(libplay_core|libmpv)\.so'
+```
+
+Catat run ID dan SHA-256 artifact.
+
+- [ ] **Step 4: Pasang ke tablet tanpa membuka aplikasi**
+
+```bash
+export ANDROID_SERIAL=adb-RRGL300PDEF-x8qozC._adb-tls-connect._tcp
+export PATH="$HOME/platform-tools:$PATH"
+adb uninstall io.github.y0ji.play || true
+adb push /tmp/opencode/artifact/app-debug.apk /data/local/tmp/play-debug.apk
+adb shell pm install /data/local/tmp/play-debug.apk
+adb shell rm /data/local/tmp/play-debug.apk
+adb shell appops set --uid io.github.y0ji.play MANAGE_EXTERNAL_STORAGE allow
+adb shell pm grant io.github.y0ji.play android.permission.POST_NOTIFICATIONS
+```
+
+Jangan menjalankan `adb shell am start`, jangan membuka kunci layar, dan jangan berinteraksi dengan UI tablet.
+
+- [ ] **Step 5: Verifikasi SHA terpasang dan lapor**
+
+Ambil path APK terpasang dengan `adb shell pm path io.github.y0ji.play`, tarik `base.apk`, bandingkan SHA-256 dengan artifact, lalu laporkan dalam Bahasa Indonesia berisi ringkasan perubahan UI, run ID CI, SHA-256 artifact dan APK terpasang, serta catatan bahwa pengguna yang menguji tampilan dan kontrol secara manual.

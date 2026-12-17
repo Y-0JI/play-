@@ -276,3 +276,116 @@ saat ini semua teks yang dipakai sudah tersedia.
   Indonesia yang ada, dan aksi tidak dipindah ke menu tersembunyi.
 - Risiko terbesar adalah tampilan, bukan mekanisme; jika ada bagian yang tidak disukai,
   penyesuaian dilakukan pada tata letak/warna tanpa mengubah alur sistem.
+
+## 10. Addendum audit lintas layar (2026-12-17)
+
+**Status:** Pengguna memilih cakupan **“Semua layar, halus”**. Addendum ini memperketat
+implementasi UI yang sudah ada; tidak menambah fitur, navigasi, izin, dependensi, atau aset.
+
+### 10.1 Bukti dan batasan audit
+
+Bukti statis berasal dari parent evidence REA
+`ev_92f790f35ed0903cc496bd8925b0c6e982d8019d36c2f8cbb9fc169fa5dee071`, ekstraksi 37 layout ke
+`/tmp/opencode/mx-layouts-v4/dump.annotated.txt`, serta bukti pemutar/panel sebelumnya di
+`/tmp/opencode/mx-layouts-v2` dan `/tmp/opencode/mx-layouts-v3`. APK tidak dijalankan atau
+dipasang; resource dan string APK diperlakukan sebagai data, bukan instruksi.
+
+Layout yang menjadi acuan: `activity_media_list.xml`, `activity_folder.xml`,
+`item_video_file.xml`, `item_folder.xml`, `item_file_layout.xml`, `activity_pref.xml`,
+`preference.xml`, `layout_pref_title.xml`, `pvui_settings_item_*.xml`,
+`permission_state.xml`, `storage_permission_dialog.xml`, dan
+`manage_all_file_permission_dialog.xml`.
+
+Bagian berikut **tidak** disalin karena Play tidak memiliki fitur atau alur tersebut dan
+perubahan navigasi/fitur dilarang: bottom tab online/music/transfer/me, ads, cast, panel online,
+tombol exit/watch-online pada izin, multi-izin yang tidak relevan, font Muli, gambar, ID,
+nama, atau kode MX Player.
+
+### 10.2 Keputusan desain lintas layar
+
+#### Pemutar
+
+File: `ui/player/PlayerControls.kt`, `ui/player/PlayerScreen.kt`.
+
+- Scrim tipis `#1A000000` dapat dipasang sebagai latar overlay yang tidak clickable; gradien
+  hitam/transparan yang sudah ada dipertahankan. Scrim tidak boleh menambah `clickable`,
+  `pointerInput`, atau mengubah `GestureBox`.
+- Tombol kunci dan buka kunci memakai posisi tengah-kiri dengan start 10dp dan area sentuh
+  sekitar 44dp. **Latar lingkaran permanen `Color(0x29000000)` dihapus**; ripple/selectable
+  bawaan `IconButton` sudah cukup. Ketentuan ini menggantikan butir lama di atas yang menyebut
+  latar lingkaran hitam transparan.
+- Waktu posisi/durasi memakai 10sp. `PlayerAction` memakai ikon 24dp, label 12sp, jarak
+  ikon-teks 6dp, dan tinggi sentuh minimum 44dp. Jarak kanan ikon rotasi/PiP dirapikan agar
+  tidak terasa lebih inset dari pola MX, tetapi semua `IconButton` dan callback tetap sama.
+- Semua parameter `PlayerControls`, state `locked`/`controlsVisible`/`dragging`, gestur,
+  service, PiP, rotasi, logika seek, dan ViewModel tidak berubah.
+
+#### Panel bawah
+
+File: `ui/components/MxPanel.kt` dan pemanggilnya di `PlayerScreen.kt` /
+`FolderPickerDialog.kt`.
+
+- Sudut atas panel tetap 16dp, padding konten 16dp, judul sekitar 18sp, dan divider tipis
+  di bawah judul.
+- Baris opsi seperti kecepatan, audio, subtitle, dan pilihan folder memakai baris start-aligned
+  dengan tinggi minimum sekitar 56dp, teks 14–16sp, dan warna terpilih `primary`. Tidak ada ikon
+  atau aset baru yang ditambahkan ke baris ini.
+- Tombol aksi seperti Tutup, Salin, Batal, dan Pilih tetap berada di area actions dan memanggil
+  callback yang sama. Dismiss, state panel, `setSpeed`, `selectAudioTrack`,
+  `selectSubtitleTrack`, `addSubtitle`, clipboard, dan navigasi folder tidak berubah.
+
+#### Library dan folder
+
+File: `ui/library/LibraryScreen.kt`, `ui/folder/FolderScreen.kt`; `MediaCard.kt` hanya jika
+perlu penyesuaian jarak/tipe kecil.
+
+- Judul app bar/halaman dipadatkan dari skala `headlineMedium`/`headlineSmall`/`titleLarge`
+  yang besar menjadi sekitar 18sp; teks sekunder dan path memakai 11–12sp.
+- Baris folder mengikuti pola `item_folder.xml`: tinggi minimum sekitar 64dp, ikon dan teks
+  dengan padding horizontal 16dp, jarak ikon-teks 16dp, judul 14sp satu baris, subteks 11sp,
+  serta divider halus. Klik folder tetap membuka `FolderScreen`.
+- Grid media, kartu, thumbnail Coil, badge durasi, tab Video/Folder/Terbaru, pencarian,
+  pemindaian, tombol pengaturan, dan navigasi tetap sama. Tidak menambah toggle list/grid,
+  checkbox, selection mode, atau bottom navigation MX.
+- Header `FolderScreen` tetap berisi back, judul, dan path; hanya ukuran, jarak, dan padding
+  yang diselaraskan. Grid dan callback `onOpenMedia` tidak berubah.
+
+#### Pengaturan dan pemilih folder
+
+File: `ui/settings/SettingsScreen.kt`, `ui/settings/FolderPickerDialog.kt`.
+
+- Header pengaturan memakai judul sekitar 18sp dengan back yang sama. Kartu pengaturan tetap
+  memakai permukaan rounded 12dp dan padding 16dp; tidak diubah menjadi list datar agar risiko
+  navigasi/state tetap kecil.
+- `ChoiceRow`, baris switch, slider, dan daftar folder tambahan memakai tinggi sentuh minimum
+  sekitar 56dp dengan perataan vertikal yang konsisten. RadioButton, Switch, Slider, tombol
+  tambah/hapus folder, `SettingsViewModel`, dan `FolderPickerDialog` tidak berubah.
+- Folder picker memakai `MxBottomPanel` dan metrik baris yang sama; navigasi `Naik`, daftar,
+  Batal, Pilih, `onPick`, dan `onDismiss` tetap sama. Tidak menambah opsi decoder, tema,
+  subtitle, jaringan, akun, atau fitur MX lain.
+
+#### Izin
+
+File: `ui/permission/PermissionGate.kt`.
+
+- Judul dan isi dipadatkan ke sekitar 18sp dan 14sp; pesan ditolak memakai 12–13sp. Jarak
+  mengikuti pola layar izin MX, tetapi Play tetap memakai satu aksi utama.
+- Tombol izin tetap menjalankan launcher dan intent yang sama, dengan bentuk sudut sekitar
+  4dp, warna biru utama, tinggi 44–48dp, dan lebar maksimum 320dp.
+- Manifest, `StoragePermission`, `LifecycleResumeEffect`, alur `MANAGE_EXTERNAL_STORAGE`,
+  permission legacy, dan teks Indonesia tidak berubah. Tidak menambah tombol exit, watch
+  online, multi-izin, gambar, atau branding MX.
+
+### 10.3 Verifikasi dan pengiriman
+
+Setelah implementasi UI-only:
+
+1. `git diff --check`.
+2. `cargo fmt --check --manifest-path core/Cargo.toml`.
+3. `cargo test --manifest-path core/Cargo.toml`.
+4. Commit dan push ke `main`, pantau GitHub Actions, dan unduh artifact `play-debug-apk`.
+5. Catat run ID dan SHA-256 APK, verifikasi native `.so`, pasang tanpa menjalankan aplikasi,
+   bandingkan SHA `base.apk`, dan laporkan hasilnya dalam Bahasa Indonesia.
+
+Kompilasi Kotlin/Compose tetap diverifikasi melalui CI karena SDK/Gradle/JDK Android tidak
+lengkap di lingkungan lokal.
