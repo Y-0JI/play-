@@ -3,6 +3,7 @@ package io.github.y0ji.play.ui.settings
 import android.os.Environment
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,11 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,8 +68,11 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) {
-                Text(stringResource(R.string.back))
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_back),
+                    contentDescription = stringResource(R.string.back)
+                )
             }
             Text(
                 text = stringResource(R.string.settings_title),
@@ -72,135 +81,146 @@ fun SettingsScreen(
         }
         HorizontalDivider()
 
-        SectionTitle(R.string.settings_decoder)
-        ChoiceRow(
-            label = stringResource(R.string.settings_decoder_hw),
-            selected = settings.decoderMode == "hw",
-            onSelect = { viewModel.setDecoderMode("hw") }
-        )
-        ChoiceRow(
-            label = stringResource(R.string.settings_decoder_hw_plus),
-            selected = settings.decoderMode == "hw+",
-            onSelect = { viewModel.setDecoderMode("hw+") }
-        )
-        ChoiceRow(
-            label = stringResource(R.string.settings_decoder_sw),
-            selected = settings.decoderMode == "sw",
-            onSelect = { viewModel.setDecoderMode("sw") }
-        )
-        Hint(R.string.settings_decoder_hint)
+        SettingsCard {
+            SectionTitle(R.string.settings_decoder)
+            ChoiceRow(
+                label = stringResource(R.string.settings_decoder_hw),
+                selected = settings.decoderMode == "hw",
+                onSelect = { viewModel.setDecoderMode("hw") }
+            )
+            ChoiceRow(
+                label = stringResource(R.string.settings_decoder_hw_plus),
+                selected = settings.decoderMode == "hw+",
+                onSelect = { viewModel.setDecoderMode("hw+") }
+            )
+            ChoiceRow(
+                label = stringResource(R.string.settings_decoder_sw),
+                selected = settings.decoderMode == "sw",
+                onSelect = { viewModel.setDecoderMode("sw") }
+            )
+            Hint(R.string.settings_decoder_hint)
+        }
 
-        SectionTitle(R.string.settings_theme)
-        ChoiceRow(
-            label = stringResource(R.string.settings_theme_system),
-            selected = settings.theme == "system",
-            onSelect = { viewModel.setTheme("system") }
-        )
-        ChoiceRow(
-            label = stringResource(R.string.settings_theme_dark),
-            selected = settings.theme == "dark",
-            onSelect = { viewModel.setTheme("dark") }
-        )
-        ChoiceRow(
-            label = stringResource(R.string.settings_theme_light),
-            selected = settings.theme == "light",
-            onSelect = { viewModel.setTheme("light") }
-        )
-
-        SectionTitle(R.string.settings_subtitle_size)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.settings_subtitle_value, subtitleSize.roundToInt()),
-                style = MaterialTheme.typography.bodyMedium
+        SettingsCard {
+            SectionTitle(R.string.settings_theme)
+            ChoiceRow(
+                label = stringResource(R.string.settings_theme_system),
+                selected = settings.theme == "system",
+                onSelect = { viewModel.setTheme("system") }
+            )
+            ChoiceRow(
+                label = stringResource(R.string.settings_theme_dark),
+                selected = settings.theme == "dark",
+                onSelect = { viewModel.setTheme("dark") }
+            )
+            ChoiceRow(
+                label = stringResource(R.string.settings_theme_light),
+                selected = settings.theme == "light",
+                onSelect = { viewModel.setTheme("light") }
             )
         }
-        Slider(
-            value = subtitleSize,
-            onValueChange = { subtitleSize = it },
-            onValueChangeFinished = { viewModel.setSubtitleSize(subtitleSize.roundToInt()) },
-            valueRange = 12f..32f,
-            steps = 19
-        )
-        Hint(R.string.settings_subtitle_hint)
 
-        SectionTitle(R.string.settings_resume)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_resume))
-                Hint(R.string.settings_resume_hint)
+        SettingsCard {
+            SectionTitle(R.string.settings_subtitle_size)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_subtitle_value, subtitleSize.roundToInt()),
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
-            Switch(
-                checked = settings.resumeEnabled,
-                onCheckedChange = viewModel::setResumeEnabled
+            Slider(
+                value = subtitleSize,
+                onValueChange = { subtitleSize = it },
+                onValueChangeFinished = { viewModel.setSubtitleSize(subtitleSize.roundToInt()) },
+                valueRange = 12f..32f,
+                steps = 19
             )
+            Hint(R.string.settings_subtitle_hint)
         }
 
-        SectionTitle(R.string.settings_extra_roots)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.settings_extra_roots_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = { pickerVisible = true }) {
-                Text(stringResource(R.string.settings_add_folder))
+        SettingsCard {
+            SectionTitle(R.string.settings_resume)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.settings_resume))
+                    Hint(R.string.settings_resume_hint)
+                }
+                Switch(
+                    checked = settings.resumeEnabled,
+                    onCheckedChange = viewModel::setResumeEnabled
+                )
             }
         }
-        if (settings.extraRoots.isEmpty()) {
-            Text(
-                text = stringResource(R.string.settings_extra_roots_empty),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            settings.extraRoots.forEach { path ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = path,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        onClick = {
-                            viewModel.removeRoot(path, onRootsChanged)
-                        }
+
+        SettingsCard {
+            SectionTitle(R.string.settings_extra_roots)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_extra_roots_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { pickerVisible = true }) {
+                    Text(stringResource(R.string.settings_add_folder))
+                }
+            }
+            if (settings.extraRoots.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.settings_extra_roots_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                settings.extraRoots.forEach { path ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(stringResource(R.string.settings_remove_folder))
+                        Text(
+                            text = path,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                viewModel.removeRoot(path, onRootsChanged)
+                            }
+                        ) {
+                            Text(stringResource(R.string.settings_remove_folder))
+                        }
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(24.dp))
-        HorizontalDivider()
-        SectionTitle(R.string.settings_about)
-        Text(
-            text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall
-        )
-        Text(
-            text = stringResource(R.string.settings_core_version, coreVersionText),
-            style = MaterialTheme.typography.bodySmall
-        )
-        Text(
-            text = stringResource(R.string.settings_license),
-            style = MaterialTheme.typography.bodySmall
-        )
+        SettingsCard {
+            SectionTitle(R.string.settings_about)
+            Text(
+                text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = stringResource(R.string.settings_core_version, coreVersionText),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = stringResource(R.string.settings_license),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
         Spacer(Modifier.height(24.dp))
     }
 
@@ -217,11 +237,30 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
 private fun SectionTitle(title: Int) {
-    Spacer(Modifier.height(16.dp))
     Text(
         text = stringResource(title),
-        style = MaterialTheme.typography.titleMedium
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary
     )
 }
 
