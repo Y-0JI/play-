@@ -1,9 +1,7 @@
 package io.github.y0ji.play.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.y0ji.play.R
 import io.github.y0ji.play.ui.components.MxBottomPanel
+import io.github.y0ji.play.ui.components.MxPanelRow
 import java.io.File
 
 @Composable
@@ -75,15 +74,9 @@ fun FolderPickerDialog(
                     .heightIn(max = 360.dp)
             ) {
                 items(entries, key = { it.absolutePath }) { directory ->
-                    Text(
+                    MxPanelRow(
                         text = directory.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { current = directory }
-                            .padding(vertical = 10.dp)
+                        onClick = { current = directory }
                     )
                 }
             }

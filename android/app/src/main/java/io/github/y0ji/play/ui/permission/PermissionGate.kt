@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.y0ji.play.R
 import io.github.y0ji.play.permissions.StoragePermission
@@ -71,19 +73,22 @@ fun PermissionGate(onGranted: () -> Unit) {
     ) {
         Text(
             text = stringResource(R.string.permission_title),
-            style = MaterialTheme.typography.headlineMedium
+            style = MaterialTheme.typography.headlineMedium,
+            fontSize = 18.sp
         )
         Spacer(Modifier.height(12.dp))
         Text(
             text = stringResource(R.string.permission_body),
-            style = MaterialTheme.typography.bodyLarge
+            style = MaterialTheme.typography.bodyLarge,
+            fontSize = 14.sp
         )
         if (requested && !granted) {
             Spacer(Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.permission_denied),
                 color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 13.sp
             )
         }
         Spacer(Modifier.height(24.dp))
@@ -97,6 +102,7 @@ fun PermissionGate(onGranted: () -> Unit) {
                     legacyLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
                 }
             },
+            shape = RoundedCornerShape(4.dp),
             modifier = Modifier
                 .widthIn(max = 320.dp)
                 .fillMaxWidth()
