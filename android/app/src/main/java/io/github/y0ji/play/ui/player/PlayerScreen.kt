@@ -17,6 +17,7 @@ import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -26,8 +27,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +64,7 @@ import io.github.y0ji.play.R
 import io.github.y0ji.play.core.TrackInfo
 import io.github.y0ji.play.playback.PipState
 import io.github.y0ji.play.playback.PlaybackService
+import io.github.y0ji.play.ui.components.MxBottomPanel
 import io.github.y0ji.play.util.formatDuration
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -352,8 +354,9 @@ fun PlayerScreen(
                     controlsVisible = true
                 },
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(24.dp)
+                    .align(Alignment.CenterStart)
+                    .padding(start = 24.dp)
+                    .background(Color(0x29000000), CircleShape)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_unlock),
@@ -365,116 +368,68 @@ fun PlayerScreen(
     }
 
     if (showSpeed) {
-        AlertDialog(
+        MxBottomPanel(
             onDismissRequest = { showSpeed = false },
-            title = { Text(stringResource(R.string.player_speed)) },
-            text = {
-                Column {
-                    val current = (state?.speed ?: 1.0).toFloat()
-                    PlayerSpeedValues.forEach { value ->
-                        val selected = abs(current - value) < 0.01f
-                        TextButton(
-                            onClick = {
-                                viewModel.setSpeed(value)
-                                showSpeed = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = stringResource(R.string.player_speed_option, speedLabel(value)),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
+            title = stringResource(R.string.player_speed),
+            actions = {
                 TextButton(onClick = { showSpeed = false }) {
                     Text(stringResource(R.string.player_close))
                 }
             }
-        )
-    }
-
-    if (showAudio) {
-        val audioTracks = tracks.filter { it.kind == "audio" }
-        AlertDialog(
-            onDismissRequest = { showAudio = false },
-            title = { Text(stringResource(R.string.player_audio_title)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    if (audioTracks.isEmpty()) {
-                        Text(stringResource(R.string.player_track_empty))
-                    } else {
-                        audioTracks.forEach { track ->
-                            TextButton(
-                                onClick = {
-                                    viewModel.selectAudioTrack(track.id)
-                                    showAudio = false
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = trackLabel(track),
-                                    color = if (track.selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAudio = false }) {
-                    Text(stringResource(R.string.player_close))
-                }
-            }
-        )
-    }
-
-    if (showSubtitles) {
-        val subtitleTracks = tracks.filter { it.kind == "sub" }
-        AlertDialog(
-            onDismissRequest = { showSubtitles = false },
-            title = { Text(stringResource(R.string.player_subtitle_title)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                val current = (state?.speed ?: 1.0).toFloat()
+                PlayerSpeedValues.forEach { value ->
+                    val selected = abs(current - value) < 0.01f
                     TextButton(
                         onClick = {
-                            viewModel.selectSubtitleTrack(-1)
-                            showSubtitles = false
+                            viewModel.setSpeed(value)
+                            showSpeed = false
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = stringResource(R.string.player_subtitle_off),
-                            color = if (subtitleTracks.none { it.selected }) {
+                            text = stringResource(R.string.player_speed_option, speedLabel(value)),
+                            color = if (selected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             }
                         )
                     }
-                    subtitleTracks.forEach { track ->
+                }
+            }
+        }
+    }
+
+    if (showAudio) {
+        val audioTracks = tracks.filter { it.kind == "audio" }
+        MxBottomPanel(
+            onDismissRequest = { showAudio = false },
+            title = stringResource(R.string.player_audio_title),
+            actions = {
+                TextButton(onClick = { showAudio = false }) {
+                    Text(stringResource(R.string.player_close))
+                }
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (audioTracks.isEmpty()) {
+                    Text(stringResource(R.string.player_track_empty))
+                } else {
+                    audioTracks.forEach { track ->
                         TextButton(
                             onClick = {
-                                viewModel.selectSubtitleTrack(track.id)
-                                showSubtitles = false
+                                viewModel.selectAudioTrack(track.id)
+                                showAudio = false
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -488,72 +443,118 @@ fun PlayerScreen(
                             )
                         }
                     }
-                    subtitles.forEach { file ->
-                        TextButton(
-                            onClick = {
-                                viewModel.addSubtitle(file.path)
-                                showSubtitles = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.player_subtitle_external,
-                                    if (file.lang.isBlank()) file.title else "${file.title} (${file.lang})"
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                    if (subtitleTracks.isEmpty() && subtitles.isEmpty()) {
-                        Text(stringResource(R.string.player_track_empty))
-                    }
                 }
-            },
-            confirmButton = {
+            }
+        }
+    }
+
+    if (showSubtitles) {
+        val subtitleTracks = tracks.filter { it.kind == "sub" }
+        MxBottomPanel(
+            onDismissRequest = { showSubtitles = false },
+            title = stringResource(R.string.player_subtitle_title),
+            actions = {
                 TextButton(onClick = { showSubtitles = false }) {
                     Text(stringResource(R.string.player_close))
                 }
             }
-        )
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                TextButton(
+                    onClick = {
+                        viewModel.selectSubtitleTrack(-1)
+                        showSubtitles = false
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.player_subtitle_off),
+                        color = if (subtitleTracks.none { it.selected }) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+                subtitleTracks.forEach { track ->
+                    TextButton(
+                        onClick = {
+                            viewModel.selectSubtitleTrack(track.id)
+                            showSubtitles = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = trackLabel(track),
+                            color = if (track.selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                }
+                subtitles.forEach { file ->
+                    TextButton(
+                        onClick = {
+                            viewModel.addSubtitle(file.path)
+                            showSubtitles = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.player_subtitle_external,
+                                if (file.lang.isBlank()) file.title else "${file.title} (${file.lang})"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                if (subtitleTracks.isEmpty() && subtitles.isEmpty()) {
+                    Text(stringResource(R.string.player_track_empty))
+                }
+            }
+        }
     }
 
     if (showLogs) {
-        AlertDialog(
+        MxBottomPanel(
             onDismissRequest = { showLogs = false },
-            title = { Text(stringResource(R.string.player_log_title)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    if (logs.isEmpty()) {
-                        Text(stringResource(R.string.player_log_empty))
-                    } else {
-                        logs.forEach { line ->
-                            Text(
-                                text = line,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
+            title = stringResource(R.string.player_log_title),
+            actions = {
                 TextButton(onClick = {
                     clipboard.setText(AnnotatedString(logs.joinToString("\n")))
                     showLogs = false
                 }) {
                     Text(stringResource(R.string.player_log_copy))
                 }
-            },
-            dismissButton = {
                 TextButton(onClick = { showLogs = false }) {
                     Text(stringResource(R.string.player_log_close))
                 }
             }
-        )
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (logs.isEmpty()) {
+                    Text(stringResource(R.string.player_log_empty))
+                } else {
+                    logs.forEach { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
