@@ -3,6 +3,7 @@ package io.github.y0ji.play.ui.library
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,8 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,14 +37,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +60,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.y0ji.play.R
+import io.github.y0ji.play.ui.components.MxBottomPanel
+import io.github.y0ji.play.ui.components.MxPanelRow
 import io.github.y0ji.play.util.folderLabel
 import io.github.y0ji.play.util.folderSearchResults
 
@@ -61,6 +73,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val items by viewModel.items.collectAsStateWithLifecycle()
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
@@ -70,6 +83,23 @@ fun LibraryScreen(
     val lastScan by viewModel.lastScan.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var viewPanelOpen by rememberSaveable { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var listMode by rememberSaveable { mutableStateOf(false) }
+    var sortModeName by rememberSaveable { mutableStateOf(MediaSortMode.DEFAULT.name) }
+    val sortMode = remember(sortModeName) {
+        runCatching { MediaSortMode.valueOf(sortModeName) }.getOrDefault(MediaSortMode.DEFAULT)
+    }
+    val searchFieldVisible = searchActive || query.isNotBlank()
+    val searchFocusRequester = remember { FocusRequester() }
+    var focusRequest by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(focusRequest) {
+        if (focusRequest > 0) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshOnResume()
@@ -114,45 +144,165 @@ fun LibraryScreen(
                 fontSize = 18.sp,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onOpenSettings) {
+            IconButton(onClick = {
+                searchActive = true
+                focusRequest += 1
+            }) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_settings),
-                    contentDescription = stringResource(R.string.settings_open),
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = stringResource(R.string.search_open),
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
-            Button(onClick = viewModel::scan, enabled = !scanning) {
+            IconButton(
+                onClick = {
+                    focusManager.clearFocus()
+                    viewPanelOpen = true
+                },
+                enabled = tab != 1
+            ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_scan),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    painter = painterResource(R.drawable.ic_view_mode),
+                    contentDescription = stringResource(R.string.view_mode)
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(if (scanning) R.string.scanning else R.string.scan))
+            }
+            Box {
+                IconButton(onClick = {
+                    focusManager.clearFocus()
+                    menuExpanded = true
+                }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more),
+                        contentDescription = stringResource(R.string.more_options),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(stringResource(if (scanning) R.string.scanning else R.string.scan))
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            viewModel.scan()
+                        },
+                        enabled = !scanning,
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_scan),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.settings_open)) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenSettings()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    )
+                }
             }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = viewModel::search,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            placeholder = { Text(stringResource(R.string.search_hint)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = null
-                )
-            },
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
-            ),
-            singleLine = true
-        )
+        if (searchFieldVisible) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = viewModel::search,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .focusRequester(searchFocusRequester),
+                placeholder = { Text(stringResource(R.string.search_hint)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null
+                    )
+                },
+                trailingIcon = {
+                    IconButton(onClick = {
+                        searchActive = false
+                        if (query.isNotEmpty()) viewModel.search("")
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.search_close)
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                singleLine = true
+            )
+        }
         if (scanning) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (viewPanelOpen) {
+            MxBottomPanel(
+                onDismissRequest = { viewPanelOpen = false },
+                title = stringResource(R.string.view_mode)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    MxPanelRow(
+                        text = stringResource(R.string.layout_grid),
+                        selected = !listMode,
+                        onClick = {
+                            listMode = false
+                            viewPanelOpen = false
+                        }
+                    )
+                    MxPanelRow(
+                        text = stringResource(R.string.layout_list),
+                        selected = listMode,
+                        onClick = {
+                            listMode = true
+                            viewPanelOpen = false
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        text = stringResource(R.string.sort),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                    MediaSortMode.entries.forEach { mode ->
+                        MxPanelRow(
+                            text = when (mode) {
+                                MediaSortMode.DEFAULT -> stringResource(R.string.sort_default)
+                                MediaSortMode.NAME -> stringResource(R.string.sort_name)
+                                MediaSortMode.DATE_ADDED -> stringResource(R.string.sort_date)
+                                MediaSortMode.SIZE -> stringResource(R.string.sort_size)
+                                MediaSortMode.DURATION -> stringResource(R.string.sort_duration)
+                            },
+                            selected = sortMode == mode,
+                            onClick = {
+                                sortModeName = mode.name
+                                viewPanelOpen = false
+                            }
+                        )
+                    }
+                }
+            }
         }
         TabRow(
             selectedTabIndex = tab,
@@ -192,10 +342,20 @@ fun LibraryScreen(
             }
 
             else -> {
-                val shown = when {
+                val source = when {
                     searching -> searchResults
                     tab == 2 -> recent
                     else -> items
+                }
+                val shown = remember(source, sortMode) {
+                    sortMediaItems(
+                        items = source,
+                        mode = sortMode,
+                        title = { it.title },
+                        addedAt = { it.addedAt },
+                        sizeBytes = { it.sizeBytes },
+                        durationMs = { it.durationMs }
+                    )
                 }
                 if (shown.isEmpty()) {
                     EmptyState(
@@ -205,7 +365,15 @@ fun LibraryScreen(
                         onScan = viewModel::scan
                     )
                 } else {
-                    MediaGrid(shown) { item -> onOpenMedia(item.id) }
+                    key(sortMode) {
+                        MediaCollection(
+                            items = shown,
+                            layout = if (listMode) MediaLayout.LIST else MediaLayout.GRID,
+                            modifier = Modifier
+                        ) { item ->
+                            onOpenMedia(item.id)
+                        }
+                    }
                 }
             }
         }
