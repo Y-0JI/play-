@@ -81,8 +81,14 @@ struct PlayerInner {
     running: Arc<AtomicBool>,
     pending_load: Option<String>,
     pending_resume_ms: i64,
+    zoom: f64,
     last_position_emit: Option<Instant>,
     logs: VecDeque<String>,
+}
+
+fn mpv_video_zoom(zoom: f64) -> f64 {
+    // mpv's video-zoom is log2 of the scale: 0 is 1x, 1 is 2x.
+    zoom.max(0.01).log2()
 }
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -98,6 +104,7 @@ impl Player {
                 running: Arc::new(AtomicBool::new(false)),
                 pending_load: None,
                 pending_resume_ms: 0,
+                zoom: 1.0,
                 last_position_emit: None,
                 logs: VecDeque::new(),
             }),
@@ -160,6 +167,10 @@ impl Player {
         }
         mpv.set_option_int64("wid", window_id)?;
         mpv.initialize()?;
+        let zoom = self.inner.lock().zoom;
+        if zoom != 1.0 {
+            mpv.set_property_f64("video-zoom", mpv_video_zoom(zoom))?;
+        }
         self.log_line("mpv initialized".to_string());
         for (name, id) in OBSERVED_PROPERTIES {
             mpv.observe(name, *id)?;
@@ -452,6 +463,23 @@ impl Player {
         self.with_mpv(|mpv| mpv.set_property_f64("speed", speed.clamp(0.25, 4.0)))
     }
 
+    /// Scales the video output around the screen center. 1.0 is the normal
+    /// fitted size; values below 1 shrink it and values above 1 enlarge it.
+    pub fn set_zoom(&self, zoom: f64) -> Result<(), CoreError> {
+        if !zoom.is_finite() {
+            return Err(CoreError::Player {
+                detail: "zoom tidak valid".into(),
+            });
+        }
+        let zoom = zoom.clamp(0.5, 5.0);
+        let mut inner = self.inner.lock();
+        inner.zoom = zoom;
+        if let Some(mpv) = inner.mpv.as_ref() {
+            mpv.set_property_f64("video-zoom", mpv_video_zoom(zoom))?;
+        }
+        Ok(())
+    }
+
     pub fn set_audio_track(&self, track_id: i64) -> Result<(), CoreError> {
         self.select_track("aid", track_id)
     }
@@ -656,6 +684,26 @@ mod tests {
         let player = super::Player::new("id1".into());
         player.load("/tmp/film.mp4".into(), 0).expect("load");
         assert_eq!(player.state().item_id, "id1");
+    }
+
+    #[test]
+    fn maps_zoom_to_mpv_log2_scale() {
+        assert!((super::mpv_video_zoom(1.0) - 0.0).abs() < 1e-9);
+        assert!((super::mpv_video_zoom(2.0) - 1.0).abs() < 1e-9);
+        assert!((super::mpv_video_zoom(0.5) + 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn stores_clamped_zoom_without_mpv() {
+        let player = super::Player::new("id1".into());
+        player.set_zoom(2.5).expect("zoom");
+        assert!((player.inner.lock().zoom - 2.5).abs() < 1e-9);
+        player.set_zoom(9.0).expect("clamp");
+        assert!((player.inner.lock().zoom - 5.0).abs() < 1e-9);
+        player.set_zoom(0.01).expect("clamp");
+        assert!((player.inner.lock().zoom - 0.5).abs() < 1e-9);
+        assert!(player.set_zoom(f64::NAN).is_err());
+        assert!((player.inner.lock().zoom - 0.5).abs() < 1e-9);
     }
 
     #[test]

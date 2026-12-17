@@ -102,6 +102,9 @@ class PlayerViewModel(
     private var player: Player? = null
     private var speedBeforeBoost: Float? = null
     @Volatile
+    private var zoomFactor = 1f
+    private val zoomLock = Any()
+    @Volatile
     private var surfaceGeneration = 0
     private var attachedGeneration = -1
 
@@ -150,6 +153,13 @@ class PlayerViewModel(
             breadcrumb("loading ${item.path}")
             withContext(Dispatchers.IO) {
                 if (generation != surfaceGeneration) return@withContext
+                synchronized(zoomLock) {
+                    val zoom = zoomFactor
+                    if (zoom != 1f) {
+                        runCatching { activePlayer.setZoom(zoom.toDouble()) }
+                            .onFailure { report(it) }
+                    }
+                }
                 val resumeMs = startPosition(item)
                 reportedLoaded = false
                 breadcrumb("start position $resumeMs")
@@ -262,6 +272,16 @@ class PlayerViewModel(
     fun setSpeed(speed: Float) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { player?.setSpeed(speed.toDouble()) }.onFailure { report(it) }
+        }
+    }
+
+    fun setZoom(zoom: Float) {
+        zoomFactor = zoom
+        viewModelScope.launch(Dispatchers.IO) {
+            synchronized(zoomLock) {
+                val target = zoomFactor
+                runCatching { player?.setZoom(target.toDouble()) }.onFailure { report(it) }
+            }
         }
     }
 

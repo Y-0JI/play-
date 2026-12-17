@@ -37,4 +37,21 @@ class GestureMathTest {
         assertEquals(1f, GestureMath.applyDelta(0.95f, 0.2f), 0.0001f)
         assertEquals(0f, GestureMath.applyDelta(0.05f, -0.2f), 0.0001f)
     }
+
+    @Test
+    fun pinchScaleUsesFingerDistanceRatio() {
+        assertEquals(2f, GestureMath.pinchScale(100f, 200f), 0.0001f)
+        assertEquals(0.5f, GestureMath.pinchScale(200f, 100f), 0.0001f)
+        assertEquals(1f, GestureMath.pinchScale(0f, 200f), 0.0001f)
+        assertEquals(1f, GestureMath.pinchScale(100f, 0f), 0.0001f)
+    }
+
+    @Test
+    fun zoomIsClampedAndScaled() {
+        assertEquals(2f, GestureMath.applyZoom(1f, 2f), 0.0001f)
+        assertEquals(0.5f, GestureMath.applyZoom(1f, 0.1f), 0.0001f)
+        assertEquals(5f, GestureMath.applyZoom(1f, 10f), 0.0001f)
+        assertEquals(1f, GestureMath.applyZoom(2f, 0.5f), 0.0001f)
+        assertEquals(1f, GestureMath.applyZoom(Float.NaN, 2f), 0.0001f)
+    }
 }

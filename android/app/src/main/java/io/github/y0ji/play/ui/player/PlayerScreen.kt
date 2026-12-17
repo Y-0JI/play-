@@ -108,6 +108,7 @@ fun PlayerScreen(
         )
     }
     var volume by remember { mutableFloatStateOf(readVolume(audioManager)) }
+    var zoom by remember { mutableFloatStateOf(1f) }
 
 
     fun applyBrightness(level: Float) {
@@ -250,6 +251,7 @@ fun PlayerScreen(
             positionMs = pendingSeek ?: state?.positionMs ?: 0L,
             brightness = brightness,
             volume = volume,
+            zoom = zoom,
             onTap = { controlsVisible = !controlsVisible },
             onSeekPreview = { target -> pendingSeek = target },
             onSeekCommit = { target ->
@@ -258,6 +260,10 @@ fun PlayerScreen(
             },
             onBrightnessChange = { level -> applyBrightness(level) },
             onVolumeChange = { level -> applyVolume(level) },
+            onZoom = { next ->
+                zoom = next
+                viewModel.setZoom(next)
+            },
             onDoubleTap = { delta ->
                 controlsVisible = true
                 seekBy(delta)
