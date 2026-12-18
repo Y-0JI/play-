@@ -104,6 +104,7 @@ fn item_from_path(path: &Path, ext: &str) -> Result<MediaItem, std::io::Error> {
         width: 0,
         height: 0,
         added_at,
+        frame_rate: 0.0,
     })
 }
 

@@ -10,6 +10,15 @@ pub struct MediaItem {
     pub width: i64,
     pub height: i64,
     pub added_at: i64,
+    pub frame_rate: f64,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MediaMetadataUpdate {
+    pub id: String,
+    pub width: i64,
+    pub height: i64,
+    pub frame_rate: f64,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

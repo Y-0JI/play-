@@ -1,5 +1,5 @@
 use crate::api::CoreError;
-use crate::domain::{MediaItem, PlaybackSnapshot};
+use crate::domain::{MediaItem, MediaMetadataUpdate, PlaybackSnapshot};
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS media(
   folder TEXT NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0,
   size_bytes INTEGER NOT NULL DEFAULT 0, mime TEXT NOT NULL DEFAULT '',
   width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0,
-  added_at INTEGER NOT NULL DEFAULT 0);
+  added_at INTEGER NOT NULL DEFAULT 0,
+  frame_rate REAL NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS history(
   item_id TEXT PRIMARY KEY, position_ms INTEGER NOT NULL,
   duration_ms INTEGER NOT NULL, last_played_at INTEGER NOT NULL);
@@ -21,8 +22,8 @@ CREATE INDEX IF NOT EXISTS media_folder_idx ON media(folder);
 "#;
 
 const UPSERT_SQL: &str = r#"
-INSERT INTO media (id, path, title, folder, duration_ms, size_bytes, mime, width, height, added_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+INSERT INTO media (id, path, title, folder, duration_ms, size_bytes, mime, width, height, added_at, frame_rate)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
 ON CONFLICT(id) DO UPDATE SET
   path = excluded.path,
   title = excluded.title,
@@ -30,13 +31,32 @@ ON CONFLICT(id) DO UPDATE SET
   duration_ms = excluded.duration_ms,
   size_bytes = excluded.size_bytes,
   mime = excluded.mime,
-  width = excluded.width,
-  height = excluded.height,
+  width = CASE
+    WHEN excluded.width > 0 THEN excluded.width
+    WHEN excluded.size_bytes != media.size_bytes
+      OR excluded.duration_ms != media.duration_ms
+      OR excluded.mime != media.mime THEN 0
+    ELSE media.width
+  END,
+  height = CASE
+    WHEN excluded.height > 0 THEN excluded.height
+    WHEN excluded.size_bytes != media.size_bytes
+      OR excluded.duration_ms != media.duration_ms
+      OR excluded.mime != media.mime THEN 0
+    ELSE media.height
+  END,
+  frame_rate = CASE
+    WHEN excluded.frame_rate > 0 THEN excluded.frame_rate
+    WHEN excluded.size_bytes != media.size_bytes
+      OR excluded.duration_ms != media.duration_ms
+      OR excluded.mime != media.mime THEN 0.0
+    ELSE media.frame_rate
+  END,
   added_at = excluded.added_at
 "#;
 
 const MEDIA_COLUMNS: &str =
-    "id, path, title, folder, duration_ms, size_bytes, mime, width, height, added_at";
+    "id, path, title, folder, duration_ms, size_bytes, mime, width, height, added_at, frame_rate";
 
 fn db_err(e: rusqlite::Error) -> CoreError {
     CoreError::Database {
@@ -56,6 +76,7 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<MediaItem> {
         width: row.get(7)?,
         height: row.get(8)?,
         added_at: row.get(9)?,
+        frame_rate: row.get(10)?,
     })
 }
 
@@ -69,6 +90,40 @@ impl Db {
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(db_err)?;
         conn.execute_batch(SCHEMA).map_err(db_err)?;
+
+        let columns: Vec<String> = {
+            let mut stmt = conn.prepare("PRAGMA table_info(media)").map_err(db_err)?;
+            let rows = stmt
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(db_err)?;
+            let mut names = Vec::new();
+            for row in rows {
+                names.push(row.map_err(db_err)?);
+            }
+            names
+        };
+        if !columns.iter().any(|name| name == "width") {
+            conn.execute(
+                "ALTER TABLE media ADD COLUMN width INTEGER NOT NULL DEFAULT 0",
+                params![],
+            )
+            .map_err(db_err)?;
+        }
+        if !columns.iter().any(|name| name == "height") {
+            conn.execute(
+                "ALTER TABLE media ADD COLUMN height INTEGER NOT NULL DEFAULT 0",
+                params![],
+            )
+            .map_err(db_err)?;
+        }
+        if !columns.iter().any(|name| name == "frame_rate") {
+            conn.execute(
+                "ALTER TABLE media ADD COLUMN frame_rate REAL NOT NULL DEFAULT 0",
+                params![],
+            )
+            .map_err(db_err)?;
+        }
+
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -88,6 +143,7 @@ impl Db {
             item.width,
             item.height,
             item.added_at,
+            item.frame_rate,
         ])
         .map_err(db_err)?;
         Ok(())
@@ -114,6 +170,7 @@ impl Db {
                     item.width,
                     item.height,
                     item.added_at,
+                    item.frame_rate,
                 ])
                 .map_err(db_err)?;
             }
@@ -242,6 +299,66 @@ impl Db {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(db_err)
     }
 
+    pub fn update_media_metadata(&self, updates: &[MediaMetadataUpdate]) -> Result<(), CoreError> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction().map_err(db_err)?;
+        {
+            let mut stmt = tx
+                .prepare_cached(
+                    "UPDATE media SET width = ?1, height = ?2, frame_rate = ?3 WHERE id = ?4",
+                )
+                .map_err(db_err)?;
+            for update in updates {
+                stmt.execute(params![
+                    update.width,
+                    update.height,
+                    update.frame_rate,
+                    update.id
+                ])
+                .map_err(db_err)?;
+            }
+        }
+        tx.commit().map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn delete_media_under_paths(&self, excluded_paths: &[String]) -> Result<u64, CoreError> {
+        let to_delete: Vec<String> = {
+            let conn = self.conn.lock();
+            let mut stmt = conn
+                .prepare_cached("SELECT id, path FROM media")
+                .map_err(db_err)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(db_err)?;
+            let mut ids = Vec::new();
+            for row in rows {
+                let (id, path) = row.map_err(db_err)?;
+                let media_path = Path::new(&path);
+                let excluded = excluded_paths.iter().any(|excluded| {
+                    let excluded_path = Path::new(excluded);
+                    media_path == excluded_path || media_path.starts_with(excluded_path)
+                });
+                if excluded {
+                    ids.push(id);
+                }
+            }
+            ids
+        };
+
+        let conn = self.conn.lock();
+        let mut deleted = 0u64;
+        let mut stmt = conn
+            .prepare_cached("DELETE FROM media WHERE id = ?1")
+            .map_err(db_err)?;
+        for id in &to_delete {
+            deleted += stmt.execute(params![id]).map_err(db_err)? as u64;
+        }
+        Ok(deleted)
+    }
+
     fn query_items(
         &self,
         sql: &str,
@@ -273,6 +390,7 @@ mod tests {
             width: 0,
             height: 0,
             added_at: 1,
+            frame_rate: 0.0,
         };
         db.upsert_media(&item).unwrap();
         assert_eq!(db.list_recent(10).unwrap()[0].id, "id1");
@@ -287,5 +405,116 @@ mod tests {
         db.save_position("id1", 4200, 10000).unwrap();
         assert_eq!(db.resume_position("id1").unwrap(), 4200);
         assert_eq!(db.list_history(10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn migrates_and_preserves_video_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("play.db");
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                r#"
+CREATE TABLE media(
+  id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+  folder TEXT NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0,
+  size_bytes INTEGER NOT NULL DEFAULT 0, mime TEXT NOT NULL DEFAULT '',
+  added_at INTEGER NOT NULL DEFAULT 0);
+INSERT INTO media (id, path, title, folder, duration_ms, size_bytes, mime, added_at)
+VALUES ('id1', '/videos/a.mp4', 'a', '/videos', 1000, 10, 'video/mp4', 1);
+"#,
+            )
+            .unwrap();
+        }
+
+        let db = Db::open(&db_path).unwrap();
+        let item = db.list_recent(10).unwrap().remove(0);
+        assert_eq!(item.width, 0);
+        assert_eq!(item.height, 0);
+        assert_eq!(item.frame_rate, 0.0);
+
+        db.update_media_metadata(&[MediaMetadataUpdate {
+            id: "id1".into(),
+            width: 1920,
+            height: 1080,
+            frame_rate: 30.0,
+        }])
+        .unwrap();
+        let stored = db.list_recent(10).unwrap().remove(0);
+        assert_eq!(
+            (stored.width, stored.height, stored.frame_rate),
+            (1920, 1080, 30.0)
+        );
+
+        let mut unchanged = MediaItem {
+            id: "id1".into(),
+            path: "/videos/a.mp4".into(),
+            title: "a".into(),
+            folder: "/videos".into(),
+            duration_ms: 1000,
+            size_bytes: 10,
+            mime: "video/mp4".into(),
+            width: 0,
+            height: 0,
+            added_at: 1,
+            frame_rate: 0.0,
+        };
+        db.upsert_media(&unchanged).unwrap();
+        let preserved = db.list_recent(10).unwrap().remove(0);
+        assert_eq!(
+            (preserved.width, preserved.height, preserved.frame_rate),
+            (1920, 1080, 30.0)
+        );
+
+        unchanged.size_bytes += 1;
+        db.upsert_media(&unchanged).unwrap();
+        let reset = db.list_recent(10).unwrap().remove(0);
+        assert_eq!((reset.width, reset.height, reset.frame_rate), (0, 0, 0.0));
+    }
+
+    #[test]
+    fn delete_media_under_paths_respects_component_boundary() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("play.db")).unwrap();
+        db.upsert_media(&MediaItem {
+            id: "id1".into(),
+            path: "/movies/a.mp4".into(),
+            title: "a".into(),
+            folder: "/movies".into(),
+            duration_ms: 1000,
+            size_bytes: 10,
+            mime: "video/mp4".into(),
+            width: 0,
+            height: 0,
+            added_at: 1,
+            frame_rate: 0.0,
+        })
+        .unwrap();
+        db.upsert_media(&MediaItem {
+            id: "id2".into(),
+            path: "/movies2/b.mp4".into(),
+            title: "b".into(),
+            folder: "/movies2".into(),
+            duration_ms: 1000,
+            size_bytes: 10,
+            mime: "video/mp4".into(),
+            width: 0,
+            height: 0,
+            added_at: 2,
+            frame_rate: 0.0,
+        })
+        .unwrap();
+
+        let deleted = db
+            .delete_media_under_paths(&["/movies".to_string()])
+            .unwrap();
+        assert_eq!(deleted, 1);
+        let remaining: Vec<String> = db
+            .list_recent(10)
+            .unwrap()
+            .into_iter()
+            .map(|item| item.id)
+            .collect();
+        assert_eq!(remaining, vec!["id2".to_string()]);
     }
 }
