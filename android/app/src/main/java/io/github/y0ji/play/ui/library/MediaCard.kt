@@ -50,24 +50,43 @@ import coil3.video.videoFramePercent
 import io.github.y0ji.play.PlayApp
 import io.github.y0ji.play.R
 import io.github.y0ji.play.core.MediaItem
+import io.github.y0ji.play.core.PlaybackSnapshot
 import io.github.y0ji.play.util.formatDuration
 import io.github.y0ji.play.util.formatSize
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class MediaLayout { GRID, LIST }
+
+data class MediaFieldConfig(
+    val thumbnail: Boolean = true,
+    val length: Boolean = true,
+    val fileExtension: Boolean = false,
+    val playedTime: Boolean = false,
+    val resolution: Boolean = false,
+    val frameRate: Boolean = false,
+    val path: Boolean = false,
+    val size: Boolean = true,
+    val date: Boolean = false,
+    val lengthOverThumbnail: Boolean = true
+)
 
 @Composable
 fun MediaCollection(
     items: List<MediaItem>,
     layout: MediaLayout,
     modifier: Modifier = Modifier,
+    fields: MediaFieldConfig = MediaFieldConfig(),
+    playback: Map<String, PlaybackSnapshot> = emptyMap(),
     onClick: (MediaItem) -> Unit
 ) {
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
     when (layout) {
-        MediaLayout.GRID -> MediaGrid(items, modifier, gridState, onClick)
-        MediaLayout.LIST -> MediaList(items, modifier, listState, onClick)
+        MediaLayout.GRID -> MediaGrid(items, modifier, gridState, fields, playback, onClick)
+        MediaLayout.LIST -> MediaList(items, modifier, listState, fields, playback, onClick)
     }
 }
 
@@ -76,6 +95,8 @@ fun MediaList(
     items: List<MediaItem>,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
+    fields: MediaFieldConfig = MediaFieldConfig(),
+    playback: Map<String, PlaybackSnapshot> = emptyMap(),
     onClick: (MediaItem) -> Unit
 ) {
     LazyColumn(
@@ -92,13 +113,16 @@ fun MediaList(
                     .clickable { onClick(item) },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MediaThumbnail(
-                    item = item,
-                    modifier = Modifier
-                        .width(112.dp)
-                        .height(63.dp)
-                )
-                Spacer(Modifier.width(12.dp))
+                if (fields.thumbnail) {
+                    MediaThumbnail(
+                        item = item,
+                        modifier = Modifier
+                            .width(112.dp)
+                            .height(63.dp),
+                        fields = fields
+                    )
+                    Spacer(Modifier.width(12.dp))
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.title,
@@ -106,14 +130,17 @@ fun MediaList(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = formatSize(item.sizeBytes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    val segments = mediaMetadataSegments(item, fields, playback[item.id])
+                    if (segments.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = segments.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -125,6 +152,8 @@ fun MediaGrid(
     items: List<MediaItem>,
     modifier: Modifier = Modifier,
     state: LazyGridState = rememberLazyGridState(),
+    fields: MediaFieldConfig = MediaFieldConfig(),
+    playback: Map<String, PlaybackSnapshot> = emptyMap(),
     onClick: (MediaItem) -> Unit
 ) {
     LazyVerticalGrid(
@@ -136,38 +165,120 @@ fun MediaGrid(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         gridItems(items, key = { it.id }) { item ->
-            MediaCard(item) { onClick(item) }
+            MediaCard(
+                item = item,
+                fields = fields,
+                playback = playback
+            ) {
+                onClick(item)
+            }
         }
     }
 }
 
 @Composable
-fun MediaCard(item: MediaItem, onClick: () -> Unit) {
+fun MediaCard(
+    item: MediaItem,
+    fields: MediaFieldConfig = MediaFieldConfig(),
+    playback: Map<String, PlaybackSnapshot> = emptyMap(),
+    onClick: () -> Unit
+) {
     Column(modifier = Modifier.clickable(onClick = onClick)) {
-        MediaThumbnail(
-            item = item,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-        )
-        Spacer(Modifier.height(6.dp))
+        if (fields.thumbnail) {
+            MediaThumbnail(
+                item = item,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
+                fields = fields
+            )
+            Spacer(Modifier.height(6.dp))
+        }
         Text(
             text = item.title,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Text(
-            text = formatSize(item.sizeBytes),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
+        val segments = mediaMetadataSegments(item, fields, playback[item.id])
+        if (segments.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = segments.joinToString(" • "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+fun mediaMetadataSegments(
+    item: MediaItem,
+    fields: MediaFieldConfig,
+    playback: PlaybackSnapshot?
+): List<String> = buildList {
+    val durationOnThumbnail = fields.thumbnail && fields.length && fields.lengthOverThumbnail
+    if (fields.length && !durationOnThumbnail && item.durationMs > 0L) {
+        add(formatDuration(item.durationMs))
+    }
+
+    if (fields.fileExtension) {
+        val extension = item.path
+            .substringAfterLast('.', "")
+            .uppercase(Locale.ROOT)
+        if (extension.isNotBlank()) {
+            add(extension)
+        }
+    }
+
+    if (fields.playedTime) {
+        val playedAt = playback?.lastPlayedAt ?: 0L
+        if (playedAt > 0L) {
+            add(formatEpochSeconds(playedAt))
+        }
+    }
+
+    if (fields.resolution && item.width > 0L && item.height > 0L) {
+        add("${item.width}×${item.height}")
+    }
+
+    if (fields.frameRate && item.frameRate > 0.0) {
+        add("${formatFrameRate(item.frameRate)} fps")
+    }
+
+    if (fields.path && item.path.isNotBlank()) {
+        add(item.path)
+    }
+
+    if (fields.size) {
+        add(formatSize(item.sizeBytes))
+    }
+
+    if (fields.date && item.addedAt > 0L) {
+        add(formatEpochSeconds(item.addedAt))
+    }
+}
+
+private fun formatEpochSeconds(seconds: Long): String =
+    DateFormat.getDateTimeInstance().format(Date(seconds * 1000L))
+
+private fun formatFrameRate(frameRate: Double): String {
+    val rounded = Math.round(frameRate * 100.0) / 100.0
+    return if (rounded % 1.0 == 0.0) {
+        rounded.toInt().toString()
+    } else {
+        rounded.toString()
     }
 }
 
 @Composable
-private fun MediaThumbnail(item: MediaItem, modifier: Modifier = Modifier) {
+private fun MediaThumbnail(
+    item: MediaItem,
+    modifier: Modifier = Modifier,
+    fields: MediaFieldConfig = MediaFieldConfig()
+) {
     val context = LocalContext.current
     val isAudio = item.mime.startsWith("audio/")
     val repository = remember(context) { (context.applicationContext as PlayApp).repository }
@@ -217,7 +328,7 @@ private fun MediaThumbnail(item: MediaItem, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
         )
-        if (item.durationMs > 0) {
+        if (fields.thumbnail && fields.length && fields.lengthOverThumbnail && item.durationMs > 0L) {
             Text(
                 text = formatDuration(item.durationMs),
                 color = Color.White,
