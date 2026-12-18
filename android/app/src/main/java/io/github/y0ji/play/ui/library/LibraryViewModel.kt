@@ -28,9 +28,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _items = MutableStateFlow<List<MediaItem>>(emptyList())
     val items: StateFlow<List<MediaItem>> = _items.asStateFlow()
 
-    private val _recent = MutableStateFlow<List<MediaItem>>(emptyList())
-    val recent: StateFlow<List<MediaItem>> = _recent.asStateFlow()
-
     private val _playback = MutableStateFlow<Map<String, PlaybackSnapshot>>(emptyMap())
     val playback: StateFlow<Map<String, PlaybackSnapshot>> = _playback.asStateFlow()
 
@@ -140,7 +137,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             emptyList()
         }
         _items.value = all
-        _recent.value = all.take(50)
         _folders.value = all.map { it.folder }.filter { it.isNotBlank() }.distinct().sorted()
 
         val history = runCatching { repository.listHistory(10_000) }.getOrDefault(emptyList())

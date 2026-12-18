@@ -106,42 +106,57 @@ fun MediaList(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(items, key = { it.id }) { item ->
-            Row(
+            MediaListItem(
+                item = item,
+                fields = fields,
+                playback = playback[item.id],
+                onClick = { onClick(item) }
+            )
+        }
+    }
+}
+
+@Composable
+fun MediaListItem(
+    item: MediaItem,
+    fields: MediaFieldConfig = MediaFieldConfig(),
+    playback: PlaybackSnapshot? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (fields.thumbnail) {
+            MediaThumbnail(
+                item = item,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 72.dp)
-                    .clickable { onClick(item) },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (fields.thumbnail) {
-                    MediaThumbnail(
-                        item = item,
-                        modifier = Modifier
-                            .width(112.dp)
-                            .height(63.dp),
-                        fields = fields
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val segments = mediaMetadataSegments(item, fields, playback[item.id])
-                    if (segments.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = segments.joinToString(" • "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                    .width(112.dp)
+                    .height(63.dp),
+                fields = fields
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val segments = mediaMetadataSegments(item, fields, playback)
+            if (segments.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = segments.joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
