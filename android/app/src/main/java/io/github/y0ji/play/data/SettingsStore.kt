@@ -25,9 +25,25 @@ class SettingsStore(private val repository: CoreRepository) {
     }
 
     suspend fun save(settings: Settings) {
-        repository.saveSettings(settings)
-        _settings.value = settings
-        loaded = true
+        loadMutex.withLock {
+            repository.saveSettings(settings)
+            _settings.value = settings
+            loaded = true
+        }
+    }
+
+    suspend fun update(transform: (Settings) -> Settings) {
+        loadMutex.withLock {
+            val current = if (loaded) {
+                _settings.value
+            } else {
+                repository.settings()
+            }
+            val updated = transform(current)
+            repository.saveSettings(updated)
+            _settings.value = updated
+            loaded = true
+        }
     }
 
     companion object {
@@ -36,7 +52,23 @@ class SettingsStore(private val repository: CoreRepository) {
             theme = "system",
             subtitleSize = 18u,
             resumeEnabled = true,
-            extraRoots = emptyList()
+            extraRoots = emptyList(),
+            showHiddenFiles = false,
+            recognizeNomedia = true,
+            libraryViewMode = "FILES",
+            libraryLayout = "GRID",
+            librarySort = "DEFAULT",
+            librarySortAscending = null,
+            fieldThumbnail = true,
+            fieldLength = true,
+            fieldFileExtension = false,
+            fieldPlayedTime = false,
+            fieldResolution = false,
+            fieldFrameRate = false,
+            fieldPath = false,
+            fieldSize = true,
+            fieldDate = false,
+            displayLengthOverThumbnail = true
         )
     }
 }

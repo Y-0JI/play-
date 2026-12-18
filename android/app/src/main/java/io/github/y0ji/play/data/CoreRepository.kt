@@ -2,7 +2,9 @@ package io.github.y0ji.play.data
 
 import android.content.Context
 import io.github.y0ji.play.core.MediaItem
+import io.github.y0ji.play.core.MediaMetadataUpdate
 import io.github.y0ji.play.core.PlayCore
+import io.github.y0ji.play.core.PlaybackSnapshot
 import io.github.y0ji.play.core.Player
 import io.github.y0ji.play.core.ScanSummary
 import io.github.y0ji.play.core.Settings
@@ -23,6 +25,15 @@ class CoreRepository(context: Context) {
     suspend fun listRecent(limit: Int): List<MediaItem> = withContext(Dispatchers.IO) {
         core.listRecent(limit.toUInt())
     }
+
+    suspend fun listHistory(limit: Int): List<PlaybackSnapshot> = withContext(Dispatchers.IO) {
+        core.listHistory(limit.toUInt())
+    }
+
+    suspend fun updateMediaMetadata(updates: List<MediaMetadataUpdate>) =
+        withContext(Dispatchers.IO) {
+            core.updateMediaMetadata(updates)
+        }
 
     suspend fun listFolder(folder: String): List<MediaItem> = withContext(Dispatchers.IO) {
         core.listFolder(folder)
