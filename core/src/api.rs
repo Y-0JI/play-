@@ -1,5 +1,5 @@
 use crate::db::Db;
-use crate::domain::{MediaItem, ScanSummary};
+use crate::domain::{MediaItem, MediaMetadataUpdate, PlaybackSnapshot, ScanSummary};
 use crate::player::mpv_ffi::{MpvEvent, MpvHandle, MpvLib, mpv_error_message, tracks_from_node};
 use crate::player::state::{Event, PlaybackState, PlayerListener, PlayerStateMachine, TrackInfo};
 use crate::scanner;
@@ -553,8 +553,14 @@ impl PlayCore {
     }
 
     pub fn scan_roots(&self, roots: Vec<String>) -> Result<ScanSummary, CoreError> {
-        let outcome = scanner::scan(&roots, &scanner::ScanOptions::default());
+        let settings = settings::load_settings(&self.db)?;
+        let options = scanner::ScanOptions {
+            show_hidden_files: settings.show_hidden_files,
+            recognize_nomedia: settings.recognize_nomedia,
+        };
+        let outcome = scanner::scan(&roots, &options);
         let (added, updated) = self.db.upsert_batch(&outcome.items)?;
+        self.db.delete_media_under_paths(&outcome.excluded_paths)?;
         Ok(ScanSummary {
             scanned: outcome.items.len() as u32 + outcome.skipped,
             added,
@@ -565,6 +571,17 @@ impl PlayCore {
 
     pub fn list_recent(&self, limit: u32) -> Result<Vec<MediaItem>, CoreError> {
         self.db.list_recent(limit)
+    }
+
+    pub fn list_history(&self, limit: u32) -> Result<Vec<PlaybackSnapshot>, CoreError> {
+        self.db.list_history(limit)
+    }
+
+    pub fn update_media_metadata(
+        &self,
+        updates: Vec<MediaMetadataUpdate>,
+    ) -> Result<(), CoreError> {
+        self.db.update_media_metadata(&updates)
     }
 
     pub fn list_folder(&self, folder: String) -> Result<Vec<MediaItem>, CoreError> {
@@ -804,5 +821,80 @@ mod tests {
                 .expect("get_item")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn list_history_and_update_media_metadata_are_exported() {
+        use crate::domain::MediaMetadataUpdate;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("film.mp4"), b"").unwrap();
+        let db_path = dir.path().join("play.db");
+        let core = super::PlayCore::new(db_path.to_string_lossy().into_owned()).expect("open core");
+        let roots = vec![dir.path().to_string_lossy().into_owned()];
+        core.scan_roots(roots).expect("scan");
+        let item = core.list_recent(10).expect("recent").remove(0);
+
+        core.save_position(item.id.clone(), 42_000, 600_000)
+            .expect("save position");
+        let history = core.list_history(10).expect("history");
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].item_id, item.id);
+        assert_eq!(history[0].position_ms, 42_000);
+
+        core.update_media_metadata(vec![MediaMetadataUpdate {
+            id: item.id.clone(),
+            width: 1920,
+            height: 1080,
+            frame_rate: 30.0,
+        }])
+        .expect("metadata update");
+        let updated = core.list_recent(10).expect("recent").remove(0);
+        assert_eq!(
+            (updated.width, updated.height, updated.frame_rate),
+            (1920, 1080, 30.0)
+        );
+    }
+
+    #[test]
+    fn scan_applies_nomedia_cleanup_and_keeps_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let db_path = root.join("play.db");
+        let core = super::PlayCore::new(db_path.to_string_lossy().into_owned()).expect("open core");
+        let roots = vec![root.to_string_lossy().to_string()];
+
+        core.save_settings(crate::settings::Settings {
+            recognize_nomedia: false,
+            ..crate::settings::Settings::default()
+        })
+        .expect("save settings");
+        std::fs::create_dir_all(root.join("movies")).unwrap();
+        std::fs::write(root.join("movies/b.mp4"), b"").unwrap();
+        std::fs::write(root.join("root-a.mp4"), b"").unwrap();
+
+        let first = core.scan_roots(roots.clone()).expect("first scan");
+        assert_eq!(first.added, 2);
+        let items = core.list_recent(10).expect("recent");
+        let b = items
+            .iter()
+            .find(|item| item.title == "b")
+            .expect("b item")
+            .clone();
+        core.save_position(b.id.clone(), 5_000, 100_000)
+            .expect("save position");
+
+        std::fs::write(root.join("movies/.nomedia"), b"").unwrap();
+        core.save_settings(crate::settings::Settings::default())
+            .expect("restore settings");
+        core.scan_roots(roots).expect("second scan");
+
+        let remaining = core.list_recent(10).expect("recent");
+        assert!(remaining.iter().any(|item| item.title == "root-a"));
+        assert!(!remaining.iter().any(|item| item.id == b.id));
+
+        let history = core.list_history(10).expect("history");
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].item_id, b.id);
     }
 }
