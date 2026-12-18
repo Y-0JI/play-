@@ -122,6 +122,8 @@ private fun sortLibraryMedia(
     resolutionArea = {
         if (it.width > 0L && it.height > 0L) it.width * it.height else 0L
     },
+    resolutionHeight = { it.height },
+    resolutionWidth = { it.width },
     frameRate = { it.frameRate },
     mimeType = { it.mime },
     fileExtension = { it.path.substringAfterLast('.', "") },

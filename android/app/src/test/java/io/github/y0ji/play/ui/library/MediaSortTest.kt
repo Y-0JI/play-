@@ -42,6 +42,8 @@ class MediaSortTest {
         resolutionArea = {
             if (it.width > 0L && it.height > 0L) it.width * it.height else 0L
         },
+        resolutionHeight = { it.height },
+        resolutionWidth = { it.width },
         frameRate = { it.frameRate },
         mimeType = { it.mime },
         fileExtension = { it.path.substringAfterLast('.', "") },
@@ -138,6 +140,23 @@ class MediaSortTest {
         )
         assertEquals(
             listOf("hd", "fhd", "unknown", "failed"),
+            sortIds(resolutions, MediaSortMode.RESOLUTION, ascending = true)
+        )
+    }
+
+    @Test
+    fun resolutionEqualAreaUsesHeightThenWidth() {
+        val resolutions = listOf(
+            FakeMedia("landscape", "Landscape", width = 1920L, height = 1080L),
+            FakeMedia("portrait", "Portrait", width = 1080L, height = 1920L)
+        )
+
+        assertEquals(
+            listOf("portrait", "landscape"),
+            sortIds(resolutions, MediaSortMode.RESOLUTION)
+        )
+        assertEquals(
+            listOf("landscape", "portrait"),
             sortIds(resolutions, MediaSortMode.RESOLUTION, ascending = true)
         )
     }

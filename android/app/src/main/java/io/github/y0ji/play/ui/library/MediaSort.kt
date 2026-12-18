@@ -27,6 +27,8 @@ fun <T> sortMediaItems(
     playedAt: (T) -> Long = { 0L },
     statusRank: (T) -> Int = { 0 },
     resolutionArea: (T) -> Long = { 0L },
+    resolutionHeight: (T) -> Long = { 0L },
+    resolutionWidth: (T) -> Long = { 0L },
     frameRate: (T) -> Double = { 0.0 },
     mimeType: (T) -> String = { "" },
     fileExtension: (T) -> String = { "" },
@@ -129,7 +131,18 @@ fun <T> sortMediaItems(
             ascending = isAscending,
             missingLast = true,
             isMissing = { resolutionArea(it) <= 0L },
-            selector = resolutionArea
+            selector = { item ->
+                val area = resolutionArea(item)
+                if (area <= 0L) {
+                    ResolutionSortKey(area = 0L, height = 0L, width = 0L)
+                } else {
+                    ResolutionSortKey(
+                        area = area,
+                        height = resolutionHeight(item),
+                        width = resolutionWidth(item)
+                    )
+                }
+            }
         )
 
         MediaSortMode.FRAME_RATE -> sortComparable(
@@ -164,4 +177,21 @@ private fun <T, R : Comparable<R>> sortComparable(
         }
     }
     return items.sortedWith(comparator)
+}
+
+private data class ResolutionSortKey(
+    val area: Long,
+    val height: Long,
+    val width: Long
+) : Comparable<ResolutionSortKey> {
+    override fun compareTo(other: ResolutionSortKey): Int {
+        var comparison = area.compareTo(other.area)
+        if (comparison == 0) {
+            comparison = height.compareTo(other.height)
+        }
+        if (comparison == 0) {
+            comparison = width.compareTo(other.width)
+        }
+        return comparison
+    }
 }

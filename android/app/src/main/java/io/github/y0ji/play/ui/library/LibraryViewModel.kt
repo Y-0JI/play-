@@ -12,6 +12,7 @@ import io.github.y0ji.play.data.VideoMetadataProbe
 import io.github.y0ji.play.permissions.Roots
 import io.github.y0ji.play.permissions.StoragePermission
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +53,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private var extraRoots: List<String> = emptyList()
     private var lastScanAt = 0L
     private val metadataMutex = Mutex()
+    private var settingsUpdateJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -69,7 +71,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateLibrarySettings(transform: (Settings) -> Settings) {
-        viewModelScope.launch {
+        settingsUpdateJob = viewModelScope.launch {
             val result = runCatching { settingsStore.update(transform) }
             result.onFailure { _error.value = it.message ?: it.javaClass.simpleName }
         }
@@ -95,8 +97,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         lastScanAt = System.currentTimeMillis()
         val application = getApplication<Application>()
         val roots = Roots.dedupe(StoragePermission.storageRoots(application) + extraRoots)
+        val pendingSettingsUpdate = settingsUpdateJob
         _scanning.value = true
         viewModelScope.launch {
+            pendingSettingsUpdate?.join()
             _error.value = null
             val result = runCatching { repository.scan(roots) }
             result.onSuccess { summary -> if (notify) _lastScan.value = summary }
