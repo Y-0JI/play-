@@ -553,7 +553,7 @@ impl PlayCore {
     }
 
     pub fn scan_roots(&self, roots: Vec<String>) -> Result<ScanSummary, CoreError> {
-        let outcome = scanner::scan(&roots);
+        let outcome = scanner::scan(&roots, &scanner::ScanOptions::default());
         let (added, updated) = self.db.upsert_batch(&outcome.items)?;
         Ok(ScanSummary {
             scanned: outcome.items.len() as u32 + outcome.skipped,

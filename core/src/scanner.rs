@@ -15,29 +15,64 @@ const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "aac", "m4a", "ogg", "opus", "wav", "wma", "amr", "ape",
 ];
 
+pub struct ScanOptions {
+    pub show_hidden_files: bool,
+    pub recognize_nomedia: bool,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        Self {
+            show_hidden_files: false,
+            recognize_nomedia: true,
+        }
+    }
+}
+
 pub struct ScanOutcome {
     pub items: Vec<MediaItem>,
     pub skipped: u32,
+    pub excluded_paths: Vec<String>,
 }
 
 pub fn scan_paths(roots: &[String]) -> Vec<MediaItem> {
-    scan(roots).items
+    scan(roots, &ScanOptions::default()).items
 }
 
-pub fn scan(roots: &[String]) -> ScanOutcome {
+pub fn scan(roots: &[String], options: &ScanOptions) -> ScanOutcome {
     let mut items = Vec::new();
     let mut skipped = 0u32;
+    let mut excluded_paths = Vec::new();
 
     for root in roots {
         let root_path = Path::new(root);
         if !root_path.exists() {
             continue;
         }
+        if options.recognize_nomedia && root_path.join(".nomedia").is_file() {
+            excluded_paths.push(root_path.to_string_lossy().into_owned());
+            continue;
+        }
+        if is_android_restricted(root_path) {
+            excluded_paths.push(root_path.to_string_lossy().into_owned());
+            continue;
+        }
+
+        let mut root_excluded = Vec::new();
         let walker = WalkDir::new(root_path)
             .follow_links(false)
             .into_iter()
             .filter_entry(|entry| {
-                entry.depth() == 0 || !is_excluded_below(root_path, entry.path())
+                if entry.depth() == 0 {
+                    return true;
+                }
+                let path = entry.path();
+                let excluded =
+                    is_excluded_below(root_path, path, entry.file_type().is_dir(), options);
+                if excluded {
+                    root_excluded.push(path.to_string_lossy().into_owned());
+                }
+                !excluded
             });
 
         for entry in walker {
@@ -60,9 +95,14 @@ pub fn scan(roots: &[String]) -> ScanOutcome {
                 Err(_) => skipped += 1,
             }
         }
+        excluded_paths.append(&mut root_excluded);
     }
 
-    ScanOutcome { items, skipped }
+    ScanOutcome {
+        items,
+        skipped,
+        excluded_paths,
+    }
 }
 
 fn supported_extension(path: &Path) -> Option<&'static str> {
@@ -118,7 +158,20 @@ pub(crate) fn id_for_path(path: &Path) -> String {
     hex
 }
 
-fn is_excluded_below(root: &Path, path: &Path) -> bool {
+fn is_android_restricted(path: &Path) -> bool {
+    let parts: Vec<&str> = path
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(value) => value.to_str(),
+            _ => None,
+        })
+        .collect();
+    parts
+        .windows(2)
+        .any(|pair| pair[0] == "Android" && matches!(pair[1], "data" | "obb"))
+}
+
+fn is_excluded_below(root: &Path, path: &Path, is_dir: bool, options: &ScanOptions) -> bool {
     let relative = path.strip_prefix(root).unwrap_or(path);
     let parts: Vec<&str> = relative
         .components()
@@ -128,12 +181,15 @@ fn is_excluded_below(root: &Path, path: &Path) -> bool {
         })
         .collect();
     for (index, part) in parts.iter().enumerate() {
-        if part.starts_with('.') {
+        if !options.show_hidden_files && part.starts_with('.') {
             return true;
         }
         if *part == "Android" && matches!(parts.get(index + 1), Some(&"data") | Some(&"obb")) {
             return true;
         }
+    }
+    if options.recognize_nomedia && is_dir && path.join(".nomedia").is_file() {
+        return true;
     }
     false
 }
@@ -169,6 +225,17 @@ pub fn mime_for(ext: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn touch(root: &Path, relative: &str) {
+        let path = root.join(relative);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, b"").unwrap();
+    }
+
     #[test]
     fn scans_supported_files_and_skips_hidden_dirs() {
         let dir = tempfile::tempdir().unwrap();
@@ -193,5 +260,144 @@ mod tests {
         std::fs::write(dir.path().join(name), b"").unwrap();
         let items = super::scan_paths(&[dir.path().to_string_lossy().to_string()]);
         assert_eq!(items[0].title, "Film Spésial #1 (2024)");
+    }
+
+    #[test]
+    fn hidden_files_are_skipped_by_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        touch(root, ".hidden/x.mp4");
+        touch(root, ".secret.mp4");
+        touch(root, "visible.mp4");
+
+        let outcome = scan(
+            &[root.to_string_lossy().to_string()],
+            &ScanOptions::default(),
+        );
+        let titles: Vec<_> = outcome
+            .items
+            .iter()
+            .map(|item| item.title.clone())
+            .collect();
+        assert!(titles.contains(&"visible".to_string()));
+        assert!(!titles.contains(&"x".to_string()));
+        assert!(!titles.contains(&"secret".to_string()));
+        assert!(
+            outcome
+                .excluded_paths
+                .iter()
+                .any(|path| path.ends_with(".hidden"))
+        );
+        assert!(
+            outcome
+                .excluded_paths
+                .iter()
+                .any(|path| path.ends_with(".secret.mp4"))
+        );
+    }
+
+    #[test]
+    fn hidden_files_are_scanned_when_enabled() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        touch(root, ".hidden/x.mp4");
+
+        let outcome = scan(
+            &[root.to_string_lossy().to_string()],
+            &ScanOptions {
+                show_hidden_files: true,
+                recognize_nomedia: true,
+            },
+        );
+        let titles: Vec<_> = outcome
+            .items
+            .iter()
+            .map(|item| item.title.clone())
+            .collect();
+        assert!(titles.contains(&"x".to_string()));
+        assert!(outcome.excluded_paths.is_empty());
+    }
+
+    #[test]
+    fn nomedia_is_recognized_by_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        touch(root, "movies/.nomedia");
+        touch(root, "movies/a.mp4");
+        touch(root, "other/b.mp4");
+
+        let outcome = scan(
+            &[root.to_string_lossy().to_string()],
+            &ScanOptions::default(),
+        );
+        let titles: Vec<_> = outcome
+            .items
+            .iter()
+            .map(|item| item.title.clone())
+            .collect();
+        assert_eq!(titles, vec!["b".to_string()]);
+        assert!(
+            outcome
+                .excluded_paths
+                .iter()
+                .any(|path| path == &root.join("movies").to_string_lossy().to_string())
+        );
+    }
+
+    #[test]
+    fn nomedia_can_be_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        touch(root, "movies/.nomedia");
+        touch(root, "movies/a.mp4");
+
+        let outcome = scan(
+            &[root.to_string_lossy().to_string()],
+            &ScanOptions {
+                show_hidden_files: true,
+                recognize_nomedia: false,
+            },
+        );
+        let titles: Vec<_> = outcome
+            .items
+            .iter()
+            .map(|item| item.title.clone())
+            .collect();
+        assert!(titles.contains(&"a".to_string()));
+    }
+
+    #[test]
+    fn nomedia_at_root_excludes_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        touch(root, ".nomedia");
+        touch(root, "a.mp4");
+        let root_string = root.to_string_lossy().to_string();
+
+        let outcome = scan(&[root_string.clone()], &ScanOptions::default());
+        assert!(outcome.items.is_empty());
+        assert_eq!(outcome.excluded_paths, vec![root_string]);
+    }
+
+    #[test]
+    fn android_data_is_always_excluded() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        touch(root, "Android/data/com.example/x.mp4");
+
+        let outcome = scan(
+            &[root.to_string_lossy().to_string()],
+            &ScanOptions {
+                show_hidden_files: true,
+                recognize_nomedia: false,
+            },
+        );
+        assert!(outcome.items.is_empty());
+        assert!(
+            outcome
+                .excluded_paths
+                .iter()
+                .any(|path| path.ends_with("Android/data"))
+        );
     }
 }
