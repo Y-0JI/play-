@@ -293,6 +293,7 @@ fun LibraryScreen(
                                 MediaSortMode.DATE_ADDED -> stringResource(R.string.sort_date)
                                 MediaSortMode.SIZE -> stringResource(R.string.sort_size)
                                 MediaSortMode.DURATION -> stringResource(R.string.sort_duration)
+                                else -> stringResource(R.string.sort_default)
                             },
                             selected = sortMode == mode,
                             onClick = {
